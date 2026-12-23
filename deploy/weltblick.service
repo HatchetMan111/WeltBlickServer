@@ -1,0 +1,32 @@
+[Unit]
+Description=WeltBlick – Satelliten-Kunstinstallation & Bildschirmschoner
+Documentation=https://github.com/HatchetMan111/WeltBlick-Proxmox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=weltblick
+Group=weltblick
+WorkingDirectory=/opt/weltblick
+EnvironmentFile=/opt/weltblick/.env
+ExecStart=/opt/weltblick/.venv/bin/uvicorn --app-dir /opt/weltblick/app/backend main:app --host 0.0.0.0 --port ${WELTBLICK_PORT} --proxy-headers --no-server-header
+Restart=always
+RestartSec=4
+TimeoutStopSec=20
+
+# Härtung für den unprivilegierten Dienst
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/weltblick/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

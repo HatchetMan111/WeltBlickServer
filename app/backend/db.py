@@ -1,0 +1,215 @@
+"""SQLite-Schicht für WeltBlick: Schema, Seeding, CRUD-Helfer."""
+
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import unicodedata
+from datetime import datetime, timezone
+from pathlib import Path
+
+from catalog import CATEGORY_KEYS, DEFAULT_SHOWS, PLACES
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+DB_PATH = Path(os.environ.get("WELTBLICK_DB", str(BASE_DIR / "data" / "weltblick.db")))
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def connect() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(DB_PATH), timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS places (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug        TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    country     TEXT NOT NULL DEFAULT '',
+    category    TEXT NOT NULL DEFAULT 'eigene',
+    lat         REAL NOT NULL,
+    lng         REAL NOT NULL,
+    zoom        REAL NOT NULL DEFAULT 12.5,
+    pitch       REAL NOT NULL DEFAULT 55,
+    bearing     REAL NOT NULL DEFAULT 0,
+    description TEXT NOT NULL DEFAULT '',
+    source      TEXT NOT NULL DEFAULT 'custom',
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS shows (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug        TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    interval    INTEGER NOT NULL DEFAULT 20,
+    transition  REAL NOT NULL DEFAULT 2.0,
+    shuffle     INTEGER NOT NULL DEFAULT 0,
+    motion      TEXT NOT NULL DEFAULT 'orbit',
+    effect      TEXT NOT NULL DEFAULT 'fade',
+    terrain     INTEGER NOT NULL DEFAULT 1,
+    labels      INTEGER NOT NULL DEFAULT 0,
+    overlay     INTEGER NOT NULL DEFAULT 1,
+    clock       INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS show_places (
+    show_id  INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+    place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (show_id, place_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_show_places_show ON show_places(show_id, position);
+"""
+
+UMLAUTS = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "ae", "Ö": "oe", "Ü": "ue"}
+
+
+def slugify(value: str, fallback: str = "ort") -> str:
+    value = "".join(UMLAUTS.get(ch, ch) for ch in value.strip())
+    value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii")
+    value = re.sub(r"[^a-zA-Z0-9]+", "-", value).strip("-").lower()
+    value = re.sub(r"-{2,}", "-", value)[:60].strip("-")
+    return value or fallback
+
+
+def init_db() -> None:
+    conn = connect()
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.executescript(SCHEMA)
+        conn.commit()
+
+        place_count = conn.execute("SELECT COUNT(*) AS c FROM places").fetchone()["c"]
+        if place_count == 0:
+            insert_catalog(conn)
+
+        show_count = conn.execute("SELECT COUNT(*) AS c FROM shows").fetchone()["c"]
+        if show_count == 0:
+            seed_default_shows(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def insert_catalog(conn: sqlite3.Connection) -> int:
+    added = 0
+    stamp = now_iso()
+    for place in PLACES:
+        exists = conn.execute("SELECT 1 FROM places WHERE slug = ?", (place["slug"],)).fetchone()
+        if exists:
+            continue
+        conn.execute(
+            """INSERT INTO places (slug, name, country, category, lat, lng, zoom, pitch, bearing,
+                                   description, source, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'catalog', ?)""",
+            (
+                place["slug"], place["name"], place["country"], place["category"],
+                place["lat"], place["lng"], place["zoom"], place["pitch"],
+                place["bearing"], place["description"], stamp,
+            ),
+        )
+        added += 1
+    return added
+
+
+def seed_default_shows(conn: sqlite3.Connection) -> None:
+    stamp = now_iso()
+    for show in DEFAULT_SHOWS:
+        cur = conn.execute(
+            """INSERT INTO shows (slug, name, description, interval, transition, shuffle,
+                                  motion, effect, terrain, labels, overlay, clock,
+                                  created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                show["slug"], show["name"], show["description"], show["interval"],
+                show["transition"], show["shuffle"], show["motion"], show["effect"],
+                show["terrain"], show["labels"], show["overlay"], show["clock"],
+                stamp, stamp,
+            ),
+        )
+        show_id = cur.lastrowid
+        for pos, slug in enumerate(show["places"]):
+            row = conn.execute("SELECT id FROM places WHERE slug = ?", (slug,)).fetchone()
+            if row:
+                conn.execute(
+                    "INSERT OR IGNORE INTO show_places (show_id, place_id, position) VALUES (?, ?, ?)",
+                    (show_id, row["id"], pos),
+                )
+
+
+def unique_slug(conn: sqlite3.Connection, table: str, base: str) -> str:
+    assert table in ("places", "shows")
+    slug = base or "eintrag"
+    candidate = slug
+    n = 2
+    while conn.execute(f"SELECT 1 FROM {table} WHERE slug = ?", (candidate,)).fetchone():
+        candidate = f"{slug}-{n}"
+        n += 1
+    return candidate
+
+
+def row_to_place(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "slug": row["slug"],
+        "name": row["name"],
+        "country": row["country"],
+        "category": row["category"],
+        "lat": row["lat"],
+        "lng": row["lng"],
+        "zoom": row["zoom"],
+        "pitch": row["pitch"],
+        "bearing": row["bearing"],
+        "description": row["description"],
+        "source": row["source"],
+        "created_at": row["created_at"],
+    }
+
+
+def row_to_show(row: sqlite3.Row, place_count: int | None = None) -> dict:
+    data = {
+        "id": row["id"],
+        "slug": row["slug"],
+        "name": row["name"],
+        "description": row["description"],
+        "interval": row["interval"],
+        "transition": row["transition"],
+        "shuffle": bool(row["shuffle"]),
+        "motion": row["motion"],
+        "effect": row["effect"],
+        "terrain": bool(row["terrain"]),
+        "labels": bool(row["labels"]),
+        "overlay": bool(row["overlay"]),
+        "clock": bool(row["clock"]),
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+    if place_count is not None:
+        data["place_count"] = place_count
+    return data
+
+
+def get_show_places(conn: sqlite3.Connection, show_id: int) -> list[dict]:
+    rows = conn.execute(
+        """SELECT p.* FROM show_places sp
+           JOIN places p ON p.id = sp.place_id
+           WHERE sp.show_id = ?
+           ORDER BY sp.position ASC, p.id ASC""",
+        (show_id,),
+    ).fetchall()
+    return [row_to_place(r) for r in rows]
+
+
+def validate_category(category: str) -> str:
+    return category if category in CATEGORY_KEYS else "eigene"

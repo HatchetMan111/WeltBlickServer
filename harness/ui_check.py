@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""UI-, PWA- und Funktionsprüfung für WeltBlick (Playwright, Chromium).
+
+Aufruf:
+    python3 harness/ui_check.py [--base http://127.0.0.1:8000] [--shots /tmp/weltblick-ui-shots]
+
+Prüft:
+  * Mobile (320–430 px) und Desktop (768–1920 px): kein horizontales Scrollen,
+    keine Überläufer, Inputs ≥ 16 px, Touch-Ziele ≥ 40 px, Fokus sichtbar.
+  * PWA: Manifest, Icons, Service Worker, Offline-Shell + klare Offline-Meldung.
+  * Show-Seite: MapLibre-Canvas, Satellit + 3D-Terrain-Kacheln, Auto-Wechsel,
+    Pause/Weiter, Weiter/Zurück, Overlay-Toggle, Tastatur.
+  * Admin-Abläufe: Ort anlegen/bearbeiten/löschen, Show anlegen, Orte wählen,
+    Intervall setzen, speichern, öffentliche Show prüfen, Show löschen.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+CHROME_ARGS = [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader",
+    "--ignore-gpu-blocklist",
+]
+
+MOBILE_WIDTHS = [320, 360, 375, 390, 414, 430]
+DESKTOP_WIDTHS = [768, 1024, 1280, 1440, 1920]
+
+passed = 0
+failed = 0
+failures: list[str] = []
+
+
+def check(name: str, condition: bool, detail: str = "") -> bool:
+    global passed, failed
+    if condition:
+        passed += 1
+        print(f"PASS: {name}")
+        return True
+    failed += 1
+    failures.append(f"{name} {detail}".strip())
+    print(f"FAIL: {name}{(' – ' + detail) if detail else ''}")
+    return False
+
+
+def wait_settled(page, ms: int = 300):
+    page.wait_for_timeout(ms)
+
+
+def page_metrics(page) -> dict:
+    return page.evaluate(
+        """() => {
+          const de = document.documentElement;
+          const body = document.body;
+          return {
+            scrollWidth: de.scrollWidth,
+            innerWidth: window.innerWidth,
+            bodyScrollWidth: body.scrollWidth,
+            overflowX: getComputedStyle(de).overflowX,
+            bodyOverflowX: getComputedStyle(body).overflowX,
+            overscrollX: getComputedStyle(de).overscrollBehaviorX,
+            bodyOverscrollX: getComputedStyle(body).overscrollBehaviorX,
+          };
+        }"""
+    )
+
+
+def outlier_elements(page) -> list[dict]:
+    return page.evaluate(
+        """() => {
+          const iw = window.innerWidth;
+          const bad = [];
+          for (const el of document.querySelectorAll('body *')) {
+            const style = getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.position === 'fixed') continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0 && rect.height === 0) continue;
+            if (rect.right > iw + 0.5 || rect.left < -0.5) {
+              let p = el.parentElement, allowed = false;
+              while (p && p !== document.body) {
+                const ps = getComputedStyle(p);
+                if (ps.overflowX === 'auto' || ps.overflowX === 'scroll' || ps.overflowX === 'hidden' || ps.overflowX === 'clip') {
+                  allowed = true;
+                  break;
+                }
+                p = p.parentElement;
+              }
+              if (!allowed) {
+                bad.push({tag: el.tagName, cls: String(el.className).slice(0, 60), left: Math.round(rect.left), right: Math.round(rect.right)});
+              }
+            }
+          }
+          return bad.slice(0, 8);
+        }"""
+    )
+
+
+def small_font_inputs(page) -> list[dict]:
+    return page.evaluate(
+        """() => {
+          const bad = [];
+          for (const el of document.querySelectorAll('input, select, textarea')) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            const fs = parseFloat(getComputedStyle(el).fontSize);
+            if (fs < 16) bad.push({tag: el.tagName, type: el.type, cls: String(el.className).slice(0, 50), fs});
+          }
+          return bad;
+        }"""
+    )
+
+
+def small_touch_targets(page) -> list[dict]:
+    return page.evaluate(
+        """() => {
+          const bad = [];
+          for (const el of document.querySelectorAll('button, a, [role="switch"], [role="button"]')) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility === 'hidden' || style.display === 'none') continue;
+            if (r.width < 40 || r.height < 40) {
+              bad.push({tag: el.tagName, cls: String(el.className).slice(0, 50), text: (el.innerText || '').slice(0, 24), w: Math.round(r.width), h: Math.round(r.height)});
+            }
+          }
+          return bad.slice(0, 12);
+        }"""
+    )
+
+
+def run_layout_checks(browser, base: str, shots: Path):
+    routes = [("dashboard", "/"), ("orte", "/orte"), ("shows", "/shows"), ("editor", "/shows/1")]
+
+    # Mobile
+    for width in MOBILE_WIDTHS:
+        ctx = browser.new_context(
+            viewport={"width": width, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=3
+        )
+        page = ctx.new_page()
+        console_errors: list[str] = []
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: console_errors.append(str(e)))
+        for name, path in routes:
+            page.goto(base + path, wait_until="networkidle")
+            wait_settled(page, 250)
+            m = page_metrics(page)
+            check(f"mobile {width}px {name}: kein horizontales Scrollen",
+                  m["scrollWidth"] <= m["innerWidth"] and m["bodyScrollWidth"] <= m["innerWidth"],
+                  json.dumps(m))
+            page.evaluate("window.scrollTo(200, 0)")
+            check(f"mobile {width}px {name}: scrollX bleibt 0", page.evaluate("window.scrollX") == 0)
+            if width in (320, 390):
+                check(f"mobile {width}px {name}: overflow-x clip + overscroll none",
+                      m["overflowX"] == "clip" and m["bodyOverflowX"] == "clip" and m["overscrollX"] == "none",
+                      json.dumps(m))
+            outliers = outlier_elements(page)
+            check(f"mobile {width}px {name}: keine Überläufer", len(outliers) == 0, json.dumps(outliers, ensure_ascii=False))
+            fonts = small_font_inputs(page)
+            check(f"mobile {width}px {name}: Inputs ≥ 16px", len(fonts) == 0, json.dumps(fonts))
+            targets = small_touch_targets(page)
+            check(f"mobile {width}px {name}: Touch-Ziele ≥ 40px", len(targets) == 0, json.dumps(targets, ensure_ascii=False))
+            if width in (320, 390):
+                page.screenshot(path=str(shots / f"mobile-{width}-{name}.png"))
+        check(f"mobile {width}px: keine JS/Konsolen-Fehler", len(console_errors) == 0, "; ".join(console_errors[:3]))
+        # Modal auf Mobile
+        page.goto(base + "/orte", wait_until="networkidle")
+        page.get_by_role("button", name="Ort hinzufügen").first.click()
+        wait_settled(page, 400)
+        m = page_metrics(page)
+        check(f"mobile {width}px modal: kein horizontales Scrollen", m["scrollWidth"] <= m["innerWidth"], json.dumps(m))
+        fonts = small_font_inputs(page)
+        check(f"mobile {width}px modal: Inputs ≥ 16px", len(fonts) == 0, json.dumps(fonts))
+        if width in (320, 390):
+            page.screenshot(path=str(shots / f"mobile-{width}-modal.png"))
+        ctx.close()
+
+    # Desktop / Tablet
+    for width in DESKTOP_WIDTHS:
+        ctx = browser.new_context(viewport={"width": width, "height": 900})
+        page = ctx.new_page()
+        console_errors = []
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: console_errors.append(str(e)))
+        for name, path in routes:
+            page.goto(base + path, wait_until="networkidle")
+            wait_settled(page, 250)
+            m = page_metrics(page)
+            check(f"desktop {width}px {name}: kein horizontales Scrollen",
+                  m["scrollWidth"] <= m["innerWidth"] and m["bodyScrollWidth"] <= m["innerWidth"],
+                  json.dumps(m))
+            outliers = outlier_elements(page)
+            check(f"desktop {width}px {name}: keine Überläufer", len(outliers) == 0, json.dumps(outliers, ensure_ascii=False))
+            if width in (1280, 1440, 1920):
+                page.screenshot(path=str(shots / f"desktop-{width}-{name}.png"))
+        # Fokus sichtbar (Tab-Navigation)
+        page.goto(base + "/", wait_until="networkidle")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        focus_ok = page.evaluate(
+            """() => {
+              const el = document.activeElement;
+              if (!el || el === document.body) return {ok: false, why: 'kein Fokus'};
+              const st = getComputedStyle(el);
+              const visible = (st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) > 0)
+                || (st.boxShadow && st.boxShadow !== 'none');
+              return {ok: visible, tag: el.tagName, cls: String(el.className), outline: st.outlineStyle + ' ' + st.outlineWidth};
+            }"""
+        )
+        check(f"desktop {width}px: Fokus sichtbar", focus_ok["ok"], json.dumps(focus_ok))
+        check(f"desktop {width}px: keine JS/Konsolen-Fehler", len(console_errors) == 0, "; ".join(console_errors[:3]))
+        ctx.close()
+
+
+def run_pwa_checks(browser, base: str):
+    # HTTP-basierte PWA-Bausteine
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    page.goto(base + "/", wait_until="networkidle")
+    manifest = page.evaluate(
+        """async () => {
+          const link = document.querySelector('link[rel="manifest"]');
+          if (!link) return {ok: false, why: 'kein Manifest-Link'};
+          const resp = await fetch(link.href);
+          const data = await resp.json();
+          const icons = await Promise.all((data.icons || []).map(async (icon) => {
+            const r = await fetch(icon.src);
+            const blob = await r.blob();
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+            await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+            return {src: icon.src, status: r.status, w: img.naturalWidth, h: img.naturalHeight, sizes: icon.sizes, purpose: icon.purpose || 'any'};
+          }));
+          return {
+            ok: true, name: data.name, short_name: data.short_name, start_url: data.start_url,
+            display: data.display, theme_color: data.theme_color, background_color: data.background_color,
+            icons, status: resp.status,
+          };
+        }"""
+    )
+    check("PWA: Manifest-Link + fetch 200", manifest.get("ok") and manifest.get("status") == 200, json.dumps(manifest)[:300])
+    check("PWA: Manifest-Pflichtfelder", bool(manifest.get("name") and manifest.get("short_name") and manifest.get("start_url")
+          and manifest.get("display") == "standalone" and manifest.get("theme_color") and manifest.get("background_color")),
+          json.dumps(manifest)[:300])
+    icons = manifest.get("icons", [])
+    check("PWA: Icons 192 + 512 + maskable", any(i["sizes"] == "192x192" for i in icons) and any(i["sizes"] == "512x512" and i["purpose"] != "maskable" for i in icons)
+          and any(i["purpose"] == "maskable" and i["sizes"] == "512x512" for i in icons), json.dumps(icons))
+    check("PWA: alle Icons laden mit korrekter Größe", bool(icons) and all(i["status"] == 200 and i["w"] > 0 and i["h"] > 0 for i in icons), json.dumps(icons))
+    meta = page.evaluate(
+        """() => {
+          const vp = document.querySelector('meta[name="viewport"]')?.content || '';
+          const apple = document.querySelector('link[rel="apple-touch-icon"]');
+          return {
+            viewport: vp, theme: !!document.querySelector('meta[name="theme-color"]'),
+            appleCapable: !!document.querySelector('meta[name="apple-mobile-web-app-capable"]'),
+            appleStatus: !!document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'),
+            appleTitle: !!document.querySelector('meta[name="apple-mobile-web-app-title"]'),
+            appleIcon: apple ? apple.getAttribute('sizes') : null,
+          };
+        }"""
+    )
+    check("PWA: viewport-fit=cover + theme-color + Apple-Metas",
+          "viewport-fit=cover" in meta["viewport"] and meta["theme"] and meta["appleCapable"] and meta["appleStatus"] and meta["appleTitle"] and meta["appleIcon"] == "180x180",
+          json.dumps(meta))
+    sw_resp = page.request.get(base + "/sw.js")
+    check("PWA: /sw.js liefert 200 + JS + no-cache", sw_resp.status == 200 and "javascript" in sw_resp.headers.get("content-type", "")
+          and "no-cache" in sw_resp.headers.get("cache-control", ""), f"{sw_resp.status}")
+    ctx.close()
+
+    # Service Worker + Offline über localhost (Secure Context)
+    local_base = base.replace("127.0.0.1", "localhost")
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    page.goto(local_base + "/", wait_until="networkidle")
+    sw_ok = page.evaluate(
+        """async () => {
+          if (!('serviceWorker' in navigator)) return {ok: false, why: 'kein serviceWorker'};
+          try {
+            const reg = await Promise.race([
+              navigator.serviceWorker.ready,
+              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000)),
+            ]);
+            return {ok: !!reg && !!reg.active, scope: reg?.scope};
+          } catch (e) { return {ok: false, why: String(e)}; }
+        }"""
+    )
+    check("PWA: Service Worker wird aktiv (localhost)", sw_ok.get("ok"), json.dumps(sw_ok))
+    # Sicherstellen, dass die Seite vom SW kontrolliert wird
+    page.reload(wait_until="networkidle")
+    controlled = page.evaluate("() => Boolean(navigator.serviceWorker.controller)")
+    check("PWA: Seite wird vom Service Worker kontrolliert", controlled)
+
+    # Offline: / (Shell + Fehlermeldung), /orte (Shell + klare Meldung), /show (klare Meldung)
+    ctx.set_offline(True)
+    page.goto(local_base + "/orte", wait_until="domcontentloaded")
+    page.wait_for_timeout(1600)
+    offline_places = page.evaluate("() => ({ text: document.body.innerText, brand: !!document.querySelector('.brand') })")
+    check("Offline: /orte zeigt App-Shell (kein weißer Bildschirm)", offline_places["brand"] and "WeltBlick" in offline_places["text"])
+    check("Offline: /orte zeigt klare Offline-Meldung", "Keine Verbindung" in offline_places["text"], offline_places["text"][:160])
+
+    page.goto(local_base + "/show/weltreise", wait_until="domcontentloaded")
+    page.wait_for_timeout(1800)
+    offline_show = page.evaluate("() => document.body.innerText")
+    check("Offline: /show zeigt klare Meldung statt weißer Seite",
+          "Keine Verbindung zur Show" in offline_show and "Erneut versuchen" in offline_show, offline_show[:160])
+
+    ctx.set_offline(False)
+    page.goto(local_base + "/", wait_until="networkidle")
+    wait_settled(page, 400)
+    back_text = page.evaluate("() => document.body.innerText")
+    check("Offline → online: App lädt wieder normal", "Die Welt" in back_text or "WeltBlick" in back_text)
+    ctx.close()
+
+
+def run_show_checks(browser, base: str, shots: Path):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    tile_hosts = {"dem": 0, "sat": 0, "labels": 0}
+
+    def on_request(req):
+        url = req.url
+        if "elevation-tiles-prod" in url:
+            tile_hosts["dem"] += 1
+        elif "World_Imagery" in url:
+            tile_hosts["sat"] += 1
+        elif "World_Boundaries_and_Places" in url:
+            tile_hosts["labels"] += 1
+
+    page.on("request", on_request)
+    page.goto(base + "/show/weltreise?interval=6", wait_until="domcontentloaded")
+    page.wait_for_selector(".show-title", timeout=15000)
+    page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+    wait_settled(page, 5500)
+
+    title0 = page.locator(".show-title").inner_text()
+    counter0 = page.locator(".show-counter").inner_text()
+    check("Show: Karte (MapLibre-Canvas) sichtbar", page.locator(".maplibregl-canvas").is_visible())
+    check("Show: Satellitenkacheln geladen", tile_hosts["sat"] > 0, str(tile_hosts))
+    check("Show: 3D-Terrain-Kacheln geladen", tile_hosts["dem"] > 0, str(tile_hosts))
+    check("Show: Beschriftungs-Layer standardmäßig aus", tile_hosts["labels"] == 0, str(tile_hosts))
+    check("Show: Show-Titel + Fortschritt sichtbar", bool(title0) and "/" in counter0, f"{title0} {counter0}")
+    check("Show: Overlay zeigt Beschreibung", page.locator(".show-desc").count() > 0)
+    check("Show: Fortschrittsbalken vorhanden", page.locator(".show-progress span").count() == 1)
+    page.screenshot(path=str(shots / "show-desktop.png"))
+
+    # Auto-Wechsel nach Intervall (6 s)
+    page.wait_for_function("(old) => document.querySelector('.show-counter')?.innerText !== old", arg=counter0, timeout=9000)
+    counter1 = page.locator(".show-counter").inner_text()
+    check("Show: automatischer Wechsel nach Intervall", counter1 != counter0, f"{counter0} → {counter1}")
+
+    # Mausbewegung zeigt Steuerung
+    page.mouse.move(720, 420)
+    page.mouse.move(740, 430)
+    wait_settled(page, 300)
+    check("Show: Steuerung erscheint bei Mausbewegung", page.locator(".show-controls").evaluate("el => el.classList.contains('is-visible')"))
+
+    # Pause (Leertaste)
+    page.keyboard.press("Space")
+    wait_settled(page, 500)
+    check("Show: Leertaste pausiert", page.locator(".show-chip-paused").count() == 1)
+    paused_title = page.locator(".show-title").inner_text()
+    page.wait_for_timeout(6500)
+    check("Show: pausiert → kein Wechsel", page.locator(".show-title").inner_text() == paused_title)
+    page.keyboard.press("Space")
+    wait_settled(page, 400)
+    check("Show: Leertaste setzt fort", page.locator(".show-chip-paused").count() == 0)
+
+    # Weiter / Zurück
+    page.keyboard.press("ArrowRight")
+    wait_settled(page, 300)
+    t_next = page.locator(".show-title").inner_text()
+    check("Show: Pfeil rechts → nächster Ort", t_next != paused_title, f"{paused_title} → {t_next}")
+    page.keyboard.press("ArrowLeft")
+    wait_settled(page, 300)
+    check("Show: Pfeil links → vorheriger Ort", page.locator(".show-title").inner_text() == paused_title)
+
+    # Overlay-Toggle
+    page.keyboard.press("o")
+    wait_settled(page, 200)
+    check("Show: Taste O blendet Overlay aus", page.locator(".show-info").count() == 0)
+    page.keyboard.press("o")
+    wait_settled(page, 200)
+    check("Show: Taste O blendet Overlay wieder ein", page.locator(".show-info").count() == 1)
+
+    # Vollbild-Button vorhanden + klickbar (Klick wirft in Headless ggf. keinen Fehler)
+    check("Show: Vollbild-Button vorhanden", page.locator(".show-ctrl[aria-label*='Vollbild']").count() == 1)
+    page.locator(".show-ctrl[aria-label*='Vollbild']").click()
+    wait_settled(page, 500)
+    page.keyboard.press("Escape")
+    wait_settled(page, 200)
+    check("Show: keine JS-Fehler", len(errors) == 0, "; ".join(errors[:3]))
+
+    # Show ohne Orte / 404 → klare Meldung (API-Ebene anlegen ist nicht nötig: unbekannter Slug)
+    page.goto(base + "/show/gibt-es-nicht", wait_until="domcontentloaded")
+    wait_settled(page, 2600)
+    err_text = page.evaluate("() => document.body.innerText")
+    check("Show: unbekannte Show zeigt Fehlermeldung", "Keine Verbindung zur Show" in err_text or "nicht gefunden" in err_text.lower(), err_text[:140])
+    ctx.close()
+
+
+def cleanup_leftovers(page, base: str):
+    """Entfernt übrig gebliebene UI-Test-Objekte aus früheren Läufen."""
+    try:
+        places = page.request.get(base + "/api/places").json()
+        for p in places:
+            if p["name"].startswith("UI Testort"):
+                page.request.delete(f"{base}/api/places/{p['id']}")
+        shows = page.request.get(base + "/api/shows").json()
+        for s in shows:
+            if s["name"].startswith("UI Testshow"):
+                page.request.delete(f"{base}/api/shows/{s['id']}")
+    except Exception:
+        pass
+
+
+def run_admin_checks(browser, base: str):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    cleanup_leftovers(page, base)
+
+    # ── Ort anlegen / bearbeiten / löschen ────────────────────────────────────
+    page.goto(base + "/orte", wait_until="networkidle")
+    page.get_by_role("button", name="Ort hinzufügen").first.click()
+    page.wait_for_selector(".modal-panel")
+    page.fill("#place-name", "UI Testort")
+    page.fill("#place-country", "Testland")
+    page.fill("#place-desc", "Ein Ort für den automatischen UI-Test.")
+    page.fill("#place-lat", "49.41")
+    page.fill("#place-lng", "8.71")
+    page.fill("#place-zoom", "14.5")
+    page.get_by_role("button", name="Ort speichern").click()
+    page.wait_for_selector(".modal-panel", state="detached", timeout=10000)
+    page.fill(".toolbar-search input", "UI Testort")
+    wait_settled(page, 400)
+    check("Admin: Ort anlegen funktioniert", page.locator(".place-card", has_text="UI Testort").count() == 1)
+
+    # Bearbeiten
+    page.get_by_role("button", name="UI Testort bearbeiten").click()
+    page.wait_for_selector(".modal-panel")
+    page.fill("#place-name", "UI Testort Neu")
+    page.get_by_role("button", name="Änderungen speichern").click()
+    page.wait_for_selector(".modal-panel", state="detached", timeout=10000)
+    page.fill(".toolbar-search input", "UI Testort")
+    wait_settled(page, 400)
+    check("Admin: Ort bearbeiten funktioniert", page.locator(".place-card", has_text="UI Testort Neu").count() == 1)
+
+    # Löschen
+    page.get_by_role("button", name="UI Testort Neu entfernen").click()
+    page.get_by_role("button", name="Ort entfernen").click()
+    page.wait_for_selector(".modal-panel", state="detached", timeout=10000)
+    wait_settled(page, 400)
+    check("Admin: Ort löschen funktioniert", page.locator(".place-card", has_text="UI Testort").count() == 0)
+    page.fill(".toolbar-search input", "")
+
+    # Import-Feld: vollständiger Google-Maps-Link (Koordinaten direkt im Link, kein Netz nötig)
+    page.get_by_role("button", name="Ort hinzufügen").first.click()
+    page.wait_for_selector(".modal-panel")
+    page.fill("#place-url", "https://www.google.com/maps/place/Eiffelturm/@48.8583701,2.2944813,17z/data=!4m6!3m5!1s0x0!8m2!3d48.8583736!4d2.2922926!16z")
+    page.get_by_role("button", name="Einlesen").click()
+    page.wait_for_function("() => document.querySelector('#place-name')?.value === 'Eiffelturm'", timeout=20000)
+    lat_val = float(page.input_value("#place-lat"))
+    check("Admin: Google-Maps-Link wird eingelesen", abs(lat_val - 48.8583736) < 0.001, str(lat_val))
+    page.get_by_role("button", name="Abbrechen").click()
+    page.wait_for_selector(".modal-panel", state="detached")
+
+    # ── Show anlegen, Orte wählen, Intervall setzen, speichern ────────────────
+    page.goto(base + "/shows", wait_until="networkidle")
+    page.get_by_role("button", name="Neue Show").click()
+    page.wait_for_selector(".modal-panel")
+    page.fill("#new-show-name", "UI Testshow")
+    page.get_by_role("button", name="Show anlegen").click()
+    page.wait_for_url("**/shows/*", timeout=10000)
+    page.wait_for_selector(".playlist-empty", timeout=10000)
+
+    add_buttons = page.locator(".picker-item button")
+    add_buttons.nth(0).click()
+    add_buttons.nth(0).click()  # nach dem ersten Hinzufügen rutscht der nächste an Position 0
+    wait_settled(page, 300)
+    check("Admin: Orte zur Show hinzugefügt", page.locator(".playlist-item").count() == 2)
+    page.get_by_role("button", name="30 s", exact=True).click()
+    check("Admin: Intervall auf 30 s gesetzt", page.locator(".setting-value").first.inner_text().strip() == "30 s")
+    page.locator(".editor-actions .btn-primary").click()
+    page.wait_for_selector(".toast", timeout=10000)
+    wait_settled(page, 500)
+    check("Admin: Show speichern zeigt Bestätigung", "Gespeichert" in page.locator(".toast").inner_text())
+
+    # Öffentliche Show prüfen
+    show_data = page.request.get(base + "/api/show/ui-testshow").json()
+    check("Admin: gespeicherte Show hat Intervall 30 + 2 Orte",
+          show_data["show"]["interval"] == 30 and len(show_data["places"]) == 2,
+          json.dumps({"interval": show_data["show"].get("interval"), "places": len(show_data.get("places", []))}))
+
+    # Show-Seite der neuen Show lädt
+    page.goto(base + "/show/ui-testshow?interval=5", wait_until="domcontentloaded")
+    page.wait_for_selector(".show-title", timeout=12000)
+    wait_settled(page, 1200)
+    check("Admin: neue Show läuft auf der Show-Seite", page.locator(".show-counter").inner_text().endswith("/02"))
+
+    # Aufräumen über die UI
+    page.goto(base + "/shows", wait_until="networkidle")
+    page.get_by_role("button", name="UI Testshow löschen").click()
+    page.get_by_role("button", name="Show löschen", exact=True).click()
+    page.wait_for_selector(".modal-panel", state="detached", timeout=10000)
+    page.wait_for_function(
+        "() => !Array.from(document.querySelectorAll('.show-row')).some(el => el.innerText.includes('UI Testshow'))",
+        timeout=10000,
+    )
+    check("Admin: Show löschen funktioniert", page.locator(".show-row", has_text="UI Testshow").count() == 0)
+    check("Admin: keine JS/Konsolen-Fehler", len(errors) == 0, "; ".join(errors[:3]))
+    ctx.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", default="http://127.0.0.1:8000")
+    parser.add_argument("--shots", default="/tmp/weltblick-ui-shots")
+    parser.add_argument("--skip-layout", action="store_true")
+    parser.add_argument("--skip-admin", action="store_true")
+    args = parser.parse_args()
+    base = args.base.rstrip("/")
+    shots = Path(args.shots)
+    shots.mkdir(parents=True, exist_ok=True)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=CHROME_ARGS)
+        try:
+            if not args.skip_layout:
+                print("\n── Layout: Mobile + Desktop ─────────────────────────────")
+                run_layout_checks(browser, base, shots)
+            print("\n── PWA + Offline ────────────────────────────────────────")
+            run_pwa_checks(browser, base)
+            print("\n── Show-Seite ───────────────────────────────────────────")
+            run_show_checks(browser, base, shots)
+            if not args.skip_admin:
+                print("\n── Admin-Abläufe ────────────────────────────────────────")
+                run_admin_checks(browser, base)
+        finally:
+            browser.close()
+
+    print(f"\nERGEBNIS: {passed} bestanden, {failed} fehlgeschlagen")
+    if failures:
+        print("Fehlgeschlagen:")
+        for item in failures:
+            print(" -", item)
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
