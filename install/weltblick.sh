@@ -22,9 +22,9 @@ APP_NAME="WeltBlick"
 APP_SLUG="weltblick"
 SERVICE_NAME="weltblick"
 APP_PORT="${PORT:-8797}"
-REPO_URL="https://github.com/HatchetMan111/WeltBlick-Proxmox"
-REPO_BRANCH="main"
-RAW_URL="https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh"
+REPO_URL="${REPO_URL:-https://github.com/HatchetMan111/WeltBlick-Proxmox}"
+REPO_BRANCH="${REPO_BRANCH:-main}"
+RAW_URL="${RAW_URL:-https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh}"
 INSTALL_DIR="/opt/weltblick"
 DATA_DIR="/opt/weltblick/data"
 HEALTH_PATH="/health"
@@ -554,6 +554,7 @@ fi
 log "Code holen/aktualisieren: ${REPO_URL} (${REPO_BRANCH})"
 if [[ -d "$APP_DIR/.git" ]]; then
   git config --global --add safe.directory "$APP_DIR" >/dev/null 2>&1 || true
+  git -C "$APP_DIR" remote set-url origin "$REPO_URL"
   git -C "$APP_DIR" fetch --depth 1 origin "$REPO_BRANCH"
   git -C "$APP_DIR" reset --hard "origin/${REPO_BRANCH}"
 else
