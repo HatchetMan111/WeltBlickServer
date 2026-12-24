@@ -555,10 +555,10 @@ log "Code holen/aktualisieren: ${REPO_URL} (${REPO_BRANCH})"
 if [[ -d "$APP_DIR/.git" ]]; then
   git config --global --add safe.directory "$APP_DIR" >/dev/null 2>&1 || true
   git -C "$APP_DIR" remote set-url origin "$REPO_URL"
-  git -C "$APP_DIR" fetch --depth 1 origin "$REPO_BRANCH"
+  git -C "$APP_DIR" fetch origin "$REPO_BRANCH"
   git -C "$APP_DIR" reset --hard "origin/${REPO_BRANCH}"
 else
-  git clone --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" "$APP_DIR"
+  git clone --branch "$REPO_BRANCH" "$REPO_URL" "$APP_DIR"
 fi
 
 log "Frontend bauen (Vite)"
