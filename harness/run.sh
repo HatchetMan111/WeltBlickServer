@@ -186,6 +186,11 @@ if bash -n "$inner_tmp"; then echo "PASS: inner script bash -n"; else echo "FAIL
 expect_contains "inner script enthält env-Pfad" "$LAST_OUT" 'WELTBLICK_DB=${APP_DIR}/data/weltblick.db'
 expect_contains "inner script enthält Port" "$LAST_OUT" 'WELTBLICK_PORT=${PORT}'
 expect_contains "inner script klont Repo" "$LAST_OUT" "HatchetMan111/WeltBlick-Proxmox"
+if grep -q '\${APP_NAME}' "$inner_tmp"; then
+  echo "FAIL: inner script enthält ungebundene Host-Variable \${APP_NAME}"; FAILED=1
+else
+  echo "PASS: inner script nutzt keine ungebundene APP_NAME-Variable"
+fi
 # Inner-Script mit set -u und minimalem PATH auf Syntax prüfen (nur -n, kein Lauf)
 if env -i PATH=/usr/bin:/bin bash -n "$inner_tmp" 2>/dev/null; then echo "PASS: inner script Syntax mit minimalem PATH"; else echo "FAIL: inner script minimaler PATH"; FAILED=1; fi
 

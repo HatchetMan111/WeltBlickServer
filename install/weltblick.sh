@@ -608,7 +608,7 @@ install -m 0644 "$APP_DIR/deploy/weltblick.service" "/etc/systemd/system/${SERVI
 systemctl daemon-reload
 systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || systemctl enable "$SERVICE_NAME"
 systemctl restart "$SERVICE_NAME"
-log "Fertig – ${APP_NAME} läuft auf Port ${PORT}"
+log "Fertig – @APP_NAME@ läuft auf Port ${PORT}"
 INNER
 }
 
