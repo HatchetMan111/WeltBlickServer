@@ -237,9 +237,10 @@ export default function Show() {
       motion: s.motion || 'orbit',
       interval: intervalRef.current,
       perspectives: s.perspectives !== false,
+      style: s.style || 'satellite',
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentId, play.seq, stageReady])
+  }, [currentId, play.seq, stageReady, show?.style])
 
   useEffect(() => {
     if (!currentId) setStageReady(false)
@@ -413,7 +414,9 @@ export default function Show() {
           )}
 
           <div className="show-attrib" aria-hidden="true">
-            Satellit © Esri, Maxar, Earthstar Geographics · Labels © Esri · Höhe © AWS/Mapzen
+            {show?.style === '3d'
+              ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
+              : 'Satellit © Esri, Maxar, Earthstar Geographics · Labels © Esri · Höhe © AWS/Mapzen'}
           </div>
 
           <div className={`show-controls ${uiVisible ? 'is-visible' : ''}`} role="group" aria-label="Show-Steuerung">

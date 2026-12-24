@@ -324,7 +324,7 @@ def run_show_checks(browser, base: str, shots: Path):
     errors: list[str] = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    tile_hosts = {"dem": 0, "sat": 0, "labels": 0}
+    tile_hosts = {"dem": 0, "sat": 0, "labels": 0, "vec": 0}
 
     def on_request(req):
         url = req.url
@@ -334,6 +334,8 @@ def run_show_checks(browser, base: str, shots: Path):
             tile_hosts["sat"] += 1
         elif "World_Boundaries_and_Places" in url:
             tile_hosts["labels"] += 1
+        elif "tiles.openfreemap.org/planet/" in url:
+            tile_hosts["vec"] += 1
 
     page.on("request", on_request)
     page.goto(base + "/show/weltreise?interval=6", wait_until="domcontentloaded")
@@ -346,6 +348,7 @@ def run_show_checks(browser, base: str, shots: Path):
     check("Show: Karte (MapLibre-Canvas) sichtbar", page.locator(".maplibregl-canvas").is_visible())
     check("Show: Satellitenkacheln geladen", tile_hosts["sat"] > 0, str(tile_hosts))
     check("Show: 3D-Terrain-Kacheln geladen", tile_hosts["dem"] > 0, str(tile_hosts))
+    check("Show: Satellit lädt keine Vektor-Kacheln", tile_hosts["vec"] == 0, str(tile_hosts))
     check("Show: Beschriftungs-Layer standardmäßig aus", tile_hosts["labels"] == 0, str(tile_hosts))
     check("Show: Show-Titel + Fortschritt sichtbar", bool(title0) and "/" in counter0, f"{title0} {counter0}")
     check("Show: Overlay zeigt Beschreibung", page.locator(".show-desc").count() > 0)
@@ -405,6 +408,46 @@ def run_show_checks(browser, base: str, shots: Path):
     wait_settled(page, 2600)
     err_text = page.evaluate("() => document.body.innerText")
     check("Show: unbekannte Show zeigt Fehlermeldung", "Keine Verbindung zur Show" in err_text or "nicht gefunden" in err_text.lower(), err_text[:140])
+    ctx.close()
+
+
+def run_show_3d_checks(browser, base: str, shots: Path):
+    """3D-Karten-Stil: Vektor-Kacheln (OpenFreeMap), Gebäude, Labels und Attribution."""
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    tile_stats = {"vec": 0, "pbf": 0, "fonts": 0, "sat": 0, "dem": 0}
+
+    def on_request(req):
+        url = req.url
+        if "tiles.openfreemap.org/planet/" in url:
+            tile_stats["vec"] += 1
+            if ".pbf" in url:
+                tile_stats["pbf"] += 1
+        elif "tiles.openfreemap.org/fonts/" in url:
+            tile_stats["fonts"] += 1
+        elif "World_Imagery" in url:
+            tile_stats["sat"] += 1
+        elif "elevation-tiles-prod" in url:
+            tile_stats["dem"] += 1
+
+    page.on("request", on_request)
+    page.goto(base + "/show/staedte-der-welt?interval=10", wait_until="domcontentloaded")
+    page.wait_for_selector(".show-title", timeout=15000)
+    page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+    wait_settled(page, 6000)
+
+    check("Show 3D: Vektor-Kacheln (OpenFreeMap) geladen", tile_stats["pbf"] > 0, str(tile_stats))
+    check("Show 3D: keine Satellitenkacheln im 3D-Stil", tile_stats["sat"] == 0, str(tile_stats))
+    check("Show 3D: 3D-Terrain-Kacheln geladen", tile_stats["dem"] > 0, str(tile_stats))
+    check("Show 3D: Ortsnamen-Schrift geladen", tile_stats["fonts"] > 0, str(tile_stats))
+    attrib = page.locator(".show-attrib").inner_text()
+    check("Show 3D: Attribution nennt OpenFreeMap + OpenStreetMap", "OpenFreeMap" in attrib and "OpenStreetMap" in attrib, attrib[:120])
+    check("Show 3D: zeigt Ort aus der Städte-Show", bool(page.locator(".show-title").inner_text().strip()))
+    page.screenshot(path=str(shots / "show-3d.png"))
+    check("Show 3D: keine JS-Fehler", len(errors) == 0, "; ".join(errors[:3]))
     ctx.close()
 
 
@@ -491,6 +534,11 @@ def run_admin_checks(browser, base: str):
     wait_settled(page, 300)
     check("Admin: Orte zur Show hinzugefügt", page.locator(".playlist-item").count() == 2)
     check("Admin: Perspektiven-Schalter vorhanden", page.locator("#show-perspectives").count() == 1)
+    check("Admin: 3D-Gebäude-Schalter vorhanden", page.locator("#show-buildings").count() == 1)
+    check("Admin: 3D-Gebäude im Satellit-Stil deaktiviert", page.locator("#show-buildings").is_disabled())
+    page.get_by_role("button", name="3D-Karte", exact=True).click()
+    wait_settled(page, 200)
+    check("Admin: Kartenstil 3D-Karte aktiviert Gebäude-Schalter", not page.locator("#show-buildings").is_disabled())
     page.get_by_role("button", name="30 s", exact=True).click()
     check("Admin: Intervall auf 30 s gesetzt", page.locator(".setting-value").first.inner_text().strip() == "30 s")
     page.locator(".editor-actions .btn-primary").click()
@@ -503,6 +551,7 @@ def run_admin_checks(browser, base: str):
     check("Admin: gespeicherte Show hat Intervall 30 + 2 Orte",
           show_data["show"]["interval"] == 30 and len(show_data["places"]) == 2,
           json.dumps({"interval": show_data["show"].get("interval"), "places": len(show_data.get("places", []))}))
+    check("Admin: gespeicherte Show nutzt Kartenstil 3D-Karte", show_data["show"].get("style") == "3d", str(show_data["show"].get("style")))
 
     # Show-Seite der neuen Show lädt
     page.goto(base + "/show/ui-testshow?interval=5", wait_until="domcontentloaded")
@@ -545,6 +594,8 @@ def main() -> int:
             run_pwa_checks(browser, base)
             print("\n── Show-Seite ───────────────────────────────────────────")
             run_show_checks(browser, base, shots)
+            print("\n── Show-Seite: 3D-Karte ─────────────────────────────────")
+            run_show_3d_checks(browser, base, shots)
             if not args.skip_admin:
                 print("\n── Admin-Abläufe ────────────────────────────────────────")
                 run_admin_checks(browser, base)

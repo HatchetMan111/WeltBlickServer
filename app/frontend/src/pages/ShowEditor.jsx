@@ -15,6 +15,11 @@ const EFFECT_OPTIONS = [
   { value: 'fly', label: 'Flug', hint: 'Die Kamera fliegt sichtbar zum nächsten Ort.' },
 ]
 
+const STYLE_OPTIONS = [
+  { value: 'satellite', label: 'Satellit', hint: 'Echte Luftaufnahmen mit 3D-Terrain und 360°-Rundumblick.' },
+  { value: '3d', label: '3D-Karte', hint: 'Vektor-Karte mit plastischen 3D-Gebäuden, Straßen und Ortsnamen.' },
+]
+
 const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120]
 
 function pickForm(show) {
@@ -31,6 +36,8 @@ function pickForm(show) {
     overlay: Boolean(show.overlay),
     clock: Boolean(show.clock),
     perspectives: show.perspectives !== false,
+    buildings: show.buildings !== false,
+    style: show.style === '3d' ? '3d' : 'satellite',
   }
 }
 
@@ -266,7 +273,7 @@ export default function ShowEditor() {
 
             <Toggle
               label="Mehrere Perspektiven pro Ort"
-              hint="Weitwinkel → Heldenblick → Detail: Die Kamera fährt pro Ort mehrere Blickwinkel ab, damit man den Ort besser erkennt. Bei „Ruhig“ bleibt die Kamera stehen."
+              hint="Weitwinkel → 360°-Rundumblick → Detail: Die Kamera umkreist den Ort und zeigt alle Seiten. Bei „Ruhig“ bleibt die Kamera stehen."
               checked={form.perspectives}
               onChange={(v) => setField('perspectives', v)}
               id="show-perspectives"
@@ -283,6 +290,15 @@ export default function ShowEditor() {
 
           <section className="panel">
             <h2 className="panel-title"><Icon name="layers" size={18} /> Karte &amp; Overlay</h2>
+            <div className="setting">
+              <span className="field-label">Kartenstil</span>
+              <Segmented options={STYLE_OPTIONS} value={form.style} onChange={(v) => setField('style', v)} ariaLabel="Kartenstil" />
+              <p className="field-hint">
+                {form.style === '3d'
+                  ? '3D-Karte: Straßen, Wasser, Grünflächen und extrudierte Gebäude aus OpenStreetMap – wirkt wie ein Stadtmodell und lässt sich von allen Seiten umkreisen.'
+                  : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen.'}
+              </p>
+            </div>
             <Toggle
               label="3D-Terrain"
               hint="Berge und Täler erhalten Höhe – die Kamera neigt sich über das Gelände."
@@ -291,8 +307,20 @@ export default function ShowEditor() {
               id="show-terrain"
             />
             <Toggle
+              label="3D-Gebäude (OpenStreetMap)"
+              hint={form.style === '3d'
+                ? 'Extrudierte Häuser und Hochhäuser aus OpenStreetMap – macht Städte und Bauwerke von allen Seiten plastisch.'
+                : 'Nur im Kartenstil „3D-Karte“ verfügbar – dort werden die Häuser plastisch extrudiert.'}
+              checked={form.buildings}
+              onChange={(v) => setField('buildings', v)}
+              disabled={form.style !== '3d'}
+              id="show-buildings"
+            />
+            <Toggle
               label="Ortsnamen auf der Karte"
-              hint="Blendet Kartenbeschriftungen über das Satellitenbild."
+              hint={form.style === '3d'
+                ? 'Zeigt Orts-, Stadt- und Gewässernamen auf der 3D-Karte.'
+                : 'Blendet Kartenbeschriftungen über das Satellitenbild.'}
               checked={form.labels}
               onChange={(v) => setField('labels', v)}
               id="show-labels"

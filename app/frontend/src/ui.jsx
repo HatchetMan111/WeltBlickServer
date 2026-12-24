@@ -55,10 +55,10 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Löschen', dange
   )
 }
 
-export function Toggle({ checked, onChange, label, hint, id }) {
+export function Toggle({ checked, onChange, label, hint, id, disabled }) {
   const inputId = id || `toggle-${label?.replace(/\W+/g, '-').toLowerCase()}`
   return (
-    <label className="toggle-row" htmlFor={inputId}>
+    <label className={`toggle-row ${disabled ? 'is-disabled' : ''}`} htmlFor={inputId}>
       <span className="toggle-text">
         <span className="toggle-label">{label}</span>
         {hint && <span className="toggle-hint">{hint}</span>}
@@ -68,8 +68,9 @@ export function Toggle({ checked, onChange, label, hint, id }) {
         type="button"
         role="switch"
         aria-checked={checked}
+        disabled={disabled}
         className={`switch ${checked ? 'is-on' : ''}`}
-        onClick={() => onChange(!checked)}
+        onClick={() => { if (!disabled) onChange(!checked) }}
       >
         <span className="switch-knob" />
       </button>

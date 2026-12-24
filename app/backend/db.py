@@ -9,7 +9,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
-from catalog import CATEGORY_KEYS, DEFAULT_SHOWS, PLACES
+from catalog import CATEGORY_KEYS, DEFAULT_SHOWS, DEFAULT_SHOWS_VERSION, PLACES
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 DB_PATH = Path(os.environ.get("WELTBLICK_DB", str(BASE_DIR / "data" / "weltblick.db")))
@@ -59,8 +59,15 @@ CREATE TABLE IF NOT EXISTS shows (
     overlay     INTEGER NOT NULL DEFAULT 1,
     clock       INTEGER NOT NULL DEFAULT 1,
     perspectives INTEGER NOT NULL DEFAULT 1,
+    buildings   INTEGER NOT NULL DEFAULT 1,
+    style       TEXT NOT NULL DEFAULT 'satellite',
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS show_places (
@@ -89,10 +96,14 @@ def init_db() -> None:
     try:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
-        # Migration: perspectives-Spalte in bestehenden Datenbanken ergänzen
+        # Migrationen: neue Spalten in bestehenden Datenbanken ergänzen
         columns = {r["name"] for r in conn.execute("PRAGMA table_info(shows)").fetchall()}
         if "perspectives" not in columns:
             conn.execute("ALTER TABLE shows ADD COLUMN perspectives INTEGER NOT NULL DEFAULT 1")
+        if "buildings" not in columns:
+            conn.execute("ALTER TABLE shows ADD COLUMN buildings INTEGER NOT NULL DEFAULT 1")
+        if "style" not in columns:
+            conn.execute("ALTER TABLE shows ADD COLUMN style TEXT NOT NULL DEFAULT 'satellite'")
         conn.commit()
 
         place_count = conn.execute("SELECT COUNT(*) AS c FROM places").fetchone()["c"]
@@ -100,8 +111,16 @@ def init_db() -> None:
             insert_catalog(conn)
 
         show_count = conn.execute("SELECT COUNT(*) AS c FROM shows").fetchone()["c"]
+        shown_version = conn.execute(
+            "SELECT value FROM meta WHERE key = 'default_shows_version'"
+        ).fetchone()
         if show_count == 0:
             seed_default_shows(conn)
+            set_meta(conn, "default_shows_version", DEFAULT_SHOWS_VERSION)
+        elif not shown_version or shown_version["value"] != DEFAULT_SHOWS_VERSION:
+            # Einmalige Ergänzung neuer Beispiel-Shows bei bestehenden Installationen
+            seed_default_shows(conn, only_missing=True)
+            set_meta(conn, "default_shows_version", DEFAULT_SHOWS_VERSION)
         conn.commit()
     finally:
         conn.close()
@@ -128,19 +147,29 @@ def insert_catalog(conn: sqlite3.Connection) -> int:
     return added
 
 
-def seed_default_shows(conn: sqlite3.Connection) -> None:
+def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+
+
+def seed_default_shows(conn: sqlite3.Connection, only_missing: bool = False) -> None:
     stamp = now_iso()
     for show in DEFAULT_SHOWS:
+        if only_missing and conn.execute("SELECT 1 FROM shows WHERE slug = ?", (show["slug"],)).fetchone():
+            continue
         cur = conn.execute(
             """INSERT INTO shows (slug, name, description, interval, transition, shuffle,
                                   motion, effect, terrain, labels, overlay, clock, perspectives,
-                                  created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                  buildings, style, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 show["slug"], show["name"], show["description"], show["interval"],
                 show["transition"], show["shuffle"], show["motion"], show["effect"],
                 show["terrain"], show["labels"], show["overlay"], show["clock"],
-                show.get("perspectives", 1), stamp, stamp,
+                show.get("perspectives", 1), show.get("buildings", 1),
+                show.get("style", "satellite"), stamp, stamp,
             ),
         )
         show_id = cur.lastrowid
@@ -198,6 +227,8 @@ def row_to_show(row: sqlite3.Row, place_count: int | None = None) -> dict:
         "overlay": bool(row["overlay"]),
         "clock": bool(row["clock"]),
         "perspectives": bool(row["perspectives"]) if "perspectives" in row.keys() else True,
+        "buildings": bool(row["buildings"]) if "buildings" in row.keys() else True,
+        "style": row["style"] if "style" in row.keys() else "satellite",
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }

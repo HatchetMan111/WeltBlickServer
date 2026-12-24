@@ -215,6 +215,8 @@ def test_show_crud_order_and_public(client):
         "overlay": True,
         "clock": False,
         "perspectives": False,
+        "buildings": False,
+        "style": "3d",
         "place_ids": chosen,
     })
     assert created.status_code == 201
@@ -223,13 +225,18 @@ def test_show_crud_order_and_public(client):
     assert show["place_ids"] == chosen
     assert show["shuffle"] is True and show["terrain"] is False
     assert show["perspectives"] is False
+    assert show["buildings"] is False
+    assert show["style"] == "3d"
     show_id = show["id"]
 
     patched = client.patch(f"/api/shows/{show_id}", json={
-        "interval": 40, "perspectives": True, "place_ids": list(reversed(chosen)),
+        "interval": 40, "perspectives": True, "buildings": True, "style": "satellite",
+        "place_ids": list(reversed(chosen)),
     }).json()
     assert patched["interval"] == 40
     assert patched["perspectives"] is True
+    assert patched["buildings"] is True
+    assert patched["style"] == "satellite"
     assert patched["place_ids"] == list(reversed(chosen))
 
     detail = client.get(f"/api/shows/{show_id}").json()
@@ -239,6 +246,8 @@ def test_show_crud_order_and_public(client):
     assert public["show"]["name"] == "Test Reise"
     assert public["show"]["interval"] == 40
     assert public["show"]["perspectives"] is True
+    assert public["show"]["buildings"] is True
+    assert public["show"]["style"] == "satellite"
     assert [p["id"] for p in public["places"]] == list(reversed(chosen))
     assert len(public["categories"]) == len(CATEGORIES)
 
@@ -267,13 +276,95 @@ def test_show_validation(client):
 
 
 def test_default_shows_exist(client):
-    shows = {s["slug"]: s for s in client.get("/api/shows").json()}
-    assert "weltreise" in shows
+    rows = client.get("/api/shows").json()
+    shows = {s["slug"]: s for s in rows}
+    assert len(shows) == len(DEFAULT_SHOWS) == 10
     assert shows["weltreise"]["place_count"] == 14
     assert shows["weltreise"]["interval"] == 45
     assert shows["weltreise"]["perspectives"] is True
+    assert shows["weltreise"]["buildings"] is True
+    assert shows["weltreise"]["style"] == "satellite"
     assert shows["naturwunder"]["place_count"] == 12
     assert shows["naturwunder"]["interval"] == 40
+    assert shows["staedte-der-welt"]["place_count"] == 13
+    assert shows["staedte-der-welt"]["style"] == "3d"
+    assert shows["staedte-der-welt"]["labels"] is True
+    assert shows["geschichte-entdecken"]["place_count"] == 16
+    assert shows["kuesten-der-welt"]["place_count"] == 12
+    assert shows["berge-und-vulkane"]["place_count"] == 17
+    assert shows["wahrzeichen-der-welt"]["place_count"] == 13
+    assert shows["wueste-und-eis"]["place_count"] == 8
+    assert shows["wasserwelten"]["place_count"] == 6
+    # Vorherige Tests löschen/restaurieren einen Katalogort (neue ID) → 1 Platz weniger möglich
+    assert shows["ganzer-planet"]["place_count"] >= len(PLACES) - 1
+    assert shows["ganzer-planet"]["shuffle"] is True
+    assert shows["ganzer-planet"]["style"] == "satellite"
+
+
+def test_legacy_db_migration(tmp_path):
+    """Alte Datenbank (ohne perspectives/buildings/meta) wird sauber migriert."""
+    import sqlite3
+
+    import db as db_module
+
+    legacy = tmp_path / "legacy.db"
+    conn = sqlite3.connect(legacy)
+    conn.executescript("""
+        CREATE TABLE places (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+            country TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'eigene',
+            lat REAL NOT NULL, lng REAL NOT NULL, zoom REAL NOT NULL DEFAULT 12.5,
+            pitch REAL NOT NULL DEFAULT 55, bearing REAL NOT NULL DEFAULT 0,
+            description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'custom',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE shows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '', interval INTEGER NOT NULL DEFAULT 20,
+            transition REAL NOT NULL DEFAULT 2.0, shuffle INTEGER NOT NULL DEFAULT 0,
+            motion TEXT NOT NULL DEFAULT 'orbit', effect TEXT NOT NULL DEFAULT 'fade',
+            terrain INTEGER NOT NULL DEFAULT 1, labels INTEGER NOT NULL DEFAULT 0,
+            overlay INTEGER NOT NULL DEFAULT 1, clock INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE show_places (
+            show_id INTEGER NOT NULL, place_id INTEGER NOT NULL, position INTEGER NOT NULL,
+            PRIMARY KEY (show_id, place_id)
+        );
+        INSERT INTO places (slug, name, lat, lng, created_at) VALUES ('testort', 'Testort', 1.0, 2.0, '2026-01-01');
+        INSERT INTO shows (slug, name, interval, created_at, updated_at)
+            VALUES ('weltreise', 'Weltreise', 20, '2026-01-01', '2026-01-01');
+    """)
+    conn.commit()
+    conn.close()
+
+    original = db_module.DB_PATH
+    db_module.DB_PATH = legacy
+    try:
+        db_module.init_db()
+        c = db_module.connect()
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(shows)")}
+        assert "perspectives" in cols and "buildings" in cols and "style" in cols
+        shows = {r["slug"]: dict(r) for r in c.execute("SELECT * FROM shows")}
+        # bestehende Show bleibt unangetastet
+        assert shows["weltreise"]["interval"] == 20
+        assert shows["weltreise"]["perspectives"] == 1
+        assert shows["weltreise"]["buildings"] == 1
+        assert shows["weltreise"]["style"] == "satellite"
+        # neue Default-Shows wurden einmalig ergänzt
+        assert len(shows) == len(DEFAULT_SHOWS)
+        assert "staedte-der-welt" in shows and "ganzer-planet" in shows
+        assert shows["staedte-der-welt"]["style"] == "3d"
+        # Katalog wurde nicht neu befüllt (Tabelle war nicht leer)
+        assert c.execute("SELECT COUNT(*) AS c FROM places").fetchone()["c"] == 1
+        c.close()
+        # zweiter Lauf ist idempotent
+        db_module.init_db()
+        c = db_module.connect()
+        assert c.execute("SELECT COUNT(*) AS c FROM shows").fetchone()["c"] == len(DEFAULT_SHOWS)
+        c.close()
+    finally:
+        db_module.DB_PATH = original
 
 
 def test_static_pwa_and_spa(client):

@@ -21,7 +21,7 @@ import db
 import geocode
 from catalog import CATEGORIES, CATEGORY_KEYS
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 BASE_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = Path(os.environ.get("WELTBLICK_DIST", str(BASE_DIR / "app" / "frontend" / "dist")))
 
@@ -101,6 +101,8 @@ class ShowSettings(BaseModel):
     overlay: bool = True
     clock: bool = True
     perspectives: bool = True
+    buildings: bool = True
+    style: Literal["satellite", "3d"] = "satellite"
     place_ids: list[int] = Field(default_factory=list)
 
     @field_validator("name", "description")
@@ -126,6 +128,8 @@ class ShowUpdate(BaseModel):
     overlay: bool | None = None
     clock: bool | None = None
     perspectives: bool | None = None
+    buildings: bool | None = None
+    style: Literal["satellite", "3d"] | None = None
     place_ids: list[int] | None = None
 
     @field_validator("name", "description")
@@ -379,14 +383,14 @@ def create_show(payload: ShowCreate) -> dict:
         stamp = db.now_iso()
         cur = conn.execute(
             """INSERT INTO shows (slug, name, description, interval, transition, shuffle, motion,
-                                  effect, terrain, labels, overlay, clock, perspectives,
-                                  created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                  effect, terrain, labels, overlay, clock, perspectives, buildings,
+                                  style, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 slug, payload.name, payload.description, payload.interval, payload.transition,
                 int(payload.shuffle), payload.motion, payload.effect, int(payload.terrain),
                 int(payload.labels), int(payload.overlay), int(payload.clock),
-                int(payload.perspectives), stamp, stamp,
+                int(payload.perspectives), int(payload.buildings), payload.style, stamp, stamp,
             ),
         )
         show_id = cur.lastrowid
@@ -418,7 +422,7 @@ def get_show(show_id: int) -> dict:
 def update_show(show_id: int, payload: ShowUpdate) -> dict:
     changes = payload.model_dump(exclude_unset=True)
     place_ids = changes.pop("place_ids", None)
-    for key in ("shuffle", "terrain", "labels", "overlay", "clock", "perspectives"):
+    for key in ("shuffle", "terrain", "labels", "overlay", "clock", "perspectives", "buildings"):
         if key in changes and changes[key] is not None:
             changes[key] = int(bool(changes[key]))
     conn = _open()
@@ -460,13 +464,13 @@ def duplicate_show(show_id: int) -> dict:
         stamp = db.now_iso()
         cur = conn.execute(
             """INSERT INTO shows (slug, name, description, interval, transition, shuffle, motion,
-                                  effect, terrain, labels, overlay, clock, perspectives,
-                                  created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                  effect, terrain, labels, overlay, clock, perspectives, buildings,
+                                  style, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 slug, name, row["description"], row["interval"], row["transition"], row["shuffle"],
                 row["motion"], row["effect"], row["terrain"], row["labels"], row["overlay"],
-                row["clock"], row["perspectives"], stamp, stamp,
+                row["clock"], row["perspectives"], row["buildings"], row["style"], stamp, stamp,
             ),
         )
         new_id = cur.lastrowid

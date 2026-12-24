@@ -2632,3 +2632,6 @@ kbd {
     animation: none;
   }
 }
+
+.toggle-row.is-disabled { opacity: 0.55; cursor: not-allowed; }
+.toggle-row.is-disabled .switch { cursor: not-allowed; }
