@@ -209,7 +209,34 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
 
 ### Live-Test auf Proxmox
 
-_Dieser Abschnitt wird nach dem veröffentlichten Live-Test ergänzt._
+**Real auf Proxmox VE 9.1.1 getestet (2026-12-24, ProxSmartHome 10.120.1.11):**
+
+- **Installation:** `install/weltblick.sh` (Commit `640b52e`/`4c47913`) über die
+  `--non-interactive --id 124`-Variante gegen einen lokalen Git-Mirror des Repos
+  (`REPO_URL=…`, weil das öffentliche GitHub-Repo zum Testzeitpunkt noch nicht angelegt war) →
+  **Exit 0**. CT **124** `weltblick` @ **10.120.1.137:8797** (DHCP), Storage `local` (dir, 6 GB;
+  Thin-Pool `local-lvm` hatte nicht genug Reserve), `unprivileged: 1`, `onboot: 1`,
+  `features: nesting=1,keyctl=1`. Template `debian-13-standard_13.6-1_amd64`.
+  `systemctl is-active weltblick` = `active`; `GET /health` = `{"status":"ok","app":"weltblick","version":"1.0.0"}`;
+  `GET /` = `200 text/html`.
+- **Reboot-Test:** `pct reboot 124` → Service wieder `active`, IP unverändert
+  `10.120.1.137`, `/health` = `ok`, `GET /` = `200`, `onboot: 1`.
+- **Update-Test:** `--update --id 124 --non-interactive` → **Exit 0**; `.env` vorher/nachher
+  identisch (SHA-256 `005218b5…`), ein vorher angelegter Test-Ort (ID 90) und die Shows blieben
+  erhalten, Service + HTTP danach grün. Daten liegen in `/opt/weltblick/data/weltblick.db`.
+- **UI/PWA/Offline:** `harness/ui_check.py --base http://localhost:18797` (per SSH-Tunnel auf den
+  Live-CT, Secure Context) → **238/238 Checks grün**: Mobile 320–430 px + Desktop 768–1920 px,
+  PWA-Manifest/Icons/Service Worker, Offline-Shell + klare Offline-Meldung, Show-Seite
+  (Satellit + Terrain + Labels-Toggle, Auto-Wechsel, Pause/Weiter, Pfeiltasten, Overlay-Toggle,
+  Vollbild-Button) sowie Admin-Abläufe (Ort anlegen/bearbeiten/löschen, Google-Link-Import,
+  Show anlegen/befüllen/speichern/löschen).
+- **Vorschaubilder:** `docs/preview.png` (1440×900), `docs/preview-mobile.png` (390×844),
+  `docs/preview-show.png` (1440×900) – alle von der Live-Instanz aufgenommen.
+- **Stolpersteine aus dem Live-Lauf (behoben):** Dummes HTTP unterstützt kein `git clone --depth 1`
+  → Clone/Fetch auf vollständig umgestellt; Inner-Script nutzte `${APP_NAME}` statt Platzhalter →
+  korrigiert und Mock-Harness-Check ergänzt.
+- **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
+  (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
 ## Bekannte Stolpersteine
 
