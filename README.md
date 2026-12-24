@@ -236,7 +236,7 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Vollbild-Button) sowie Admin-Abläufe (Ort anlegen/bearbeiten/löschen, Google-Link-Import,
   Show anlegen/befüllen/speichern/löschen).
 - **Vorschaubilder:** `docs/preview.png` (1440×900), `docs/preview-mobile.png` (390×844),
-  `docs/preview-show.png` (1440×900) – alle von der Live-Instanz aufgenommen.
+  `docs/preview-show.webp` (1440×900) – alle von der Live-Instanz aufgenommen.
 - **Stolpersteine aus dem Live-Lauf (behoben):** Dummes HTTP unterstützt kein `git clone --depth 1`
   → Clone/Fetch auf vollständig umgestellt; Inner-Script nutzte `${APP_NAME}` statt Platzhalter →
   korrigiert und Mock-Harness-Check ergänzt.
