@@ -4,17 +4,18 @@
 
 **WeltBlick** verwandelt jeden Bildschirm in ein Fenster zur Welt: Ausgewählte Orte werden als
 ruhige Satellitenflüge mit 3D-Terrain, langsamer Kamerabewegung und weichem Wechsel angezeigt –
-endlos, wie ein Kunstwerk oder Bildschirmschoner. Die Orte stellst du aus einem kuratierten
-Katalog zusammen oder fügst eigene per Google-Maps-Link, Suche oder Koordinaten hinzu. Pro Show
-legst du fest, **wie oft gewechselt wird** (5–600 Sekunden), wie der Übergang aussieht und wie sich
-die Kamera bewegt.
+endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus **mehreren Perspektiven**
+gezeigt (Weitwinkel → Heldenblick → Detail), damit man Landschaft und Bauwerk gut erkennt. Die Orte
+stellst du aus einem kuratierten Katalog zusammen oder fügst eigene per Google-Maps-Link, Suche
+oder Koordinaten hinzu. Pro Show legst du fest, **wie oft gewechselt wird** (5–600 Sekunden,
+Standard 45 s), wie der Übergang aussieht und wie sich die Kamera bewegt.
 
 Läuft als schlanker **LXC-Container** auf Proxmox VE (FastAPI + React/Vite + SQLite, eigener
 systemd-Service, keine Docker-Abhängigkeit, keine Cloud, keine Google-API-Schlüssel).
 
 | Show-Ansicht (Vollbild) | Mobil |
 |---|---|
-| ![Show-Seite mit 3D-Satellitenansicht](docs/preview-show.png) | ![Mobile Dashboard](docs/preview-mobile.png) |
+| ![Show-Seite mit 3D-Satellitenansicht](docs/preview-show.webp) | ![Mobile Dashboard](docs/preview-mobile.png) |
 
 ## Ein-Klick-Installation (Proxmox VE)
 
@@ -52,16 +53,20 @@ Nach der Installation:
   aufgelöst), nach Orten suchen (OpenStreetMap/Nominatim) oder Koordinaten eingeben. Der
   Katalog lässt sich jederzeit über „Katalog wiederherstellen“ vervollständigen.
 - **Shows:** Mehrere Playlists aus Orten; pro Show einstellbar:
-  - **Wechsel-Intervall** 5–600 s (Schieberegler + Schnellwahl 10/15/20/30/45/60 s)
+  - **Wechsel-Intervall** 5–600 s (Schieberegler + Schnellwahl 15/30/45/60/90/120 s;
+    Standard 45 s bei „Weltreise“, 40 s bei „Naturwunder“)
+  - **Mehrere Perspektiven pro Ort:** Weitwinkel (Kontext) → Heldenblick (3D) → Detail (nah);
+    bei Intervallen unter 14 s oder bei „Ruhig“ bleibt es bei einer Perspektive
   - **Wechsel-Effekt:** Überblenden (kurz dunkel) oder Flug (Kamera fliegt sichtbar)
   - **Übergangsdauer** 0,5–10 s
   - **Kamerabewegung:** Orbit, Sanfter Zoom oder Ruhig
   - **Zufällige Reihenfolge** (mit Reshuffle nach jeder Runde)
   - **3D-Terrain**, Karten-Labels, Titel/Beschreibung (Overlay), Ortszeit
   - Reihenfolge der Orte (hoch/runter), Duplizieren, Löschen
-- **Show-Seite (Vollbild/Stream):** Satellit + 3D-Terrain über MapLibre, langsame Kamera,
-  Fortschrittsbalken, Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm bleibt wach,
-  wo der Browser es erlaubt).
+- **Show-Seite (Vollbild/Stream):** Satellit + 3D-Terrain über MapLibre, langsame Kamera mit
+  mehreren Blickwinkeln pro Ort, großer Titel + lesbare Beschreibung, Fortschrittsbalken,
+  Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm bleibt wach, wo der Browser es
+  erlaubt).
 - **Live-Änderungen:** Die Show-Seite pollt alle 8 s; Intervall-, Orts- und Design-Änderungen
   greifen ohne Neuladen (der aktuelle Ort bleibt erhalten).
 - **PWA:** Manifest, Icons (192/512/maskable), Service Worker, App-Shell offline; im LAN-HTTP
@@ -225,7 +230,7 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   identisch (SHA-256 `005218b5…`), ein vorher angelegter Test-Ort (ID 90) und die Shows blieben
   erhalten, Service + HTTP danach grün. Daten liegen in `/opt/weltblick/data/weltblick.db`.
 - **UI/PWA/Offline:** `harness/ui_check.py --base http://localhost:18797` (per SSH-Tunnel auf den
-  Live-CT, Secure Context) → **238/238 Checks grün**: Mobile 320–430 px + Desktop 768–1920 px,
+  Live-CT, Secure Context) → **240/240 Checks grün**: Mobile 320–430 px + Desktop 768–1920 px,
   PWA-Manifest/Icons/Service Worker, Offline-Shell + klare Offline-Meldung, Show-Seite
   (Satellit + Terrain + Labels-Toggle, Auto-Wechsel, Pause/Weiter, Pfeiltasten, Overlay-Toggle,
   Vollbild-Button) sowie Admin-Abläufe (Ort anlegen/bearbeiten/löschen, Google-Link-Import,
@@ -235,6 +240,11 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
 - **Stolpersteine aus dem Live-Lauf (behoben):** Dummes HTTP unterstützt kein `git clone --depth 1`
   → Clone/Fetch auf vollständig umgestellt; Inner-Script nutzte `${APP_NAME}` statt Platzhalter →
   korrigiert und Mock-Harness-Check ergänzt.
+- **Update auf v1.1.0 (2026-12-24):** `--update --id 124 --non-interactive` → Exit 0; Service +
+  Health `1.1.0` grün; „Mehrere Perspektiven pro Ort“ aktiv, Standard-Intervalle der Shows auf
+  45 s (Weltreise) bzw. 40 s (Naturwunder) erhöht; UI-Check gegen die Live-Instanz erneut
+  **240/240 grün**. Vorschaubilder von der Live-Instanz neu aufgenommen
+  (Taj Mahal im Heldenblick, 03/14).
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
   (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
