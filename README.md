@@ -3,12 +3,13 @@
 ![Vorschaubild der WeltBlick-Web-UI](docs/preview.png)
 
 **WeltBlick** verwandelt jeden Bildschirm in ein Fenster zur Welt: Ausgewählte Orte werden als
-ruhige Satellitenflüge mit 3D-Terrain, langsamer Kamerabewegung und weichem Wechsel angezeigt –
-endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus **mehreren Perspektiven**
-gezeigt (Weitwinkel → Heldenblick → Detail), damit man Landschaft und Bauwerk gut erkennt. Die Orte
-stellst du aus einem kuratierten Katalog zusammen oder fügst eigene per Google-Maps-Link, Suche
-oder Koordinaten hinzu. Pro Show legst du fest, **wie oft gewechselt wird** (5–600 Sekunden,
-Standard 45 s), wie der Übergang aussieht und wie sich die Kamera bewegt.
+ruhige Satellitenflüge oder als plastische **3D-Karte** mit 3D-Terrain, 360°-Rundumblick und weichem
+Wechsel angezeigt – endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus
+**mehreren Perspektiven** gezeigt (Weitwinkel → 360°-Rundumblick → Detail), damit man Landschaft
+und Bauwerk von allen Seiten gut erkennt. Die Orte stellst du aus einem kuratierten Katalog zusammen
+oder fügst eigene per Google-Maps-Link, Suche oder Koordinaten hinzu. Pro Show legst du fest,
+**wie oft gewechselt wird** (5–600 Sekunden, Standard 45 s), ob Satellit oder 3D-Karte, wie der
+Übergang aussieht und wie sich die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
 
 Läuft als schlanker **LXC-Container** auf Proxmox VE (FastAPI + React/Vite + SQLite, eigener
 systemd-Service, keine Docker-Abhängigkeit, keine Cloud, keine Google-API-Schlüssel).
@@ -42,7 +43,10 @@ Nach der Installation:
 
 - **Verwaltung:** `http://<CT-IP>:8797/` – Übersicht, Orte, Shows, Show-Editor
 - **Show (Vollbild):** `http://<CT-IP>:8797/show/weltreise` (Standard-Show mit 14 Orten)
-- **Zweite Beispiel-Show:** `http://<CT-IP>:8797/show/naturwunder`
+- **3D-Karte:** `http://<CT-IP>:8797/show/staedte-der-welt` (13 Metropolen als 3D-Stadtmodell)
+- **Weitere Beispiel-Shows:** `naturwunder`, `geschichte-entdecken`, `kuesten-der-welt`,
+  `berge-und-vulkane`, `wahrzeichen-der-welt`, `wueste-und-eis`, `wasserwelten`,
+  `ganzer-planet` (alle 89 Orte, zufällig)
 
 ## Was die App kann
 
@@ -52,25 +56,42 @@ Nach der Installation:
 - **Eigene Orte:** Google-Maps-Link einfügen (auch `maps.app.goo.gl`-Kurzlinks werden serverseitig
   aufgelöst), nach Orten suchen (OpenStreetMap/Nominatim) oder Koordinaten eingeben. Der
   Katalog lässt sich jederzeit über „Katalog wiederherstellen“ vervollständigen.
-- **Shows:** Mehrere Playlists aus Orten; pro Show einstellbar:
+- **Shows:** Zehn vorkonfigurierte Beispiel-Shows (Weltreise, Naturwunder, Städte der Welt,
+  Geschichte entdecken, Küsten & Inseln, Berge & Vulkane, Architektur & Wahrzeichen, Wüste & Eis,
+  Wasserwelten, Der ganze Planet) und beliebig viele eigene Playlists; pro Show einstellbar:
   - **Wechsel-Intervall** 5–600 s (Schieberegler + Schnellwahl 15/30/45/60/90/120 s;
     Standard 45 s bei „Weltreise“, 40 s bei „Naturwunder“)
-  - **Mehrere Perspektiven pro Ort:** Weitwinkel (Kontext) → Heldenblick (3D) → Detail (nah);
-    bei Intervallen unter 14 s oder bei „Ruhig“ bleibt es bei einer Perspektive
+  - **Mehrere Perspektiven pro Ort:** Weitwinkel (Kontext) → **360°-Rundumblick** (alle Seiten
+    in 3D) → Detail (nah); ab 28 s voller 360°-Kreis, darunter 180°, unter 14 s oder bei „Ruhig“
+    nur eine Perspektive
+  - **Kartenstil:** **Satellit** (echte Luftaufnahmen von Esri + 3D-Terrain) oder **3D-Karte**
+    (Vektorkarte von OpenFreeMap mit plastisch extrudierten Gebäuden, Straßen, Flüssen, Parks und
+    Ortsnamen – wirkt wie ein Stadtmodell)
+  - **3D-Gebäude (OpenStreetMap):** extrudierte Häuser und Hochhäuser im Kartenstil „3D-Karte“
   - **Wechsel-Effekt:** Überblenden (kurz dunkel) oder Flug (Kamera fliegt sichtbar)
   - **Übergangsdauer** 0,5–10 s
   - **Kamerabewegung:** Orbit, Sanfter Zoom oder Ruhig
   - **Zufällige Reihenfolge** (mit Reshuffle nach jeder Runde)
   - **3D-Terrain**, Karten-Labels, Titel/Beschreibung (Overlay), Ortszeit
   - Reihenfolge der Orte (hoch/runter), Duplizieren, Löschen
-- **Show-Seite (Vollbild/Stream):** Satellit + 3D-Terrain über MapLibre, langsame Kamera mit
-  mehreren Blickwinkeln pro Ort, großer Titel + lesbare Beschreibung, Fortschrittsbalken,
-  Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm bleibt wach, wo der Browser es
-  erlaubt).
+- **Show-Seite (Vollbild/Stream):** Satellit oder 3D-Karte + 3D-Terrain über MapLibre, langsame
+  Kamera mit mehreren Blickwinkeln pro Ort (inkl. 360°-Orbit), großer Titel + lesbare Beschreibung,
+  Fortschrittsbalken, Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm bleibt wach,
+  wo der Browser es erlaubt).
 - **Live-Änderungen:** Die Show-Seite pollt alle 8 s; Intervall-, Orts- und Design-Änderungen
   greifen ohne Neuladen (der aktuelle Ort bleibt erhalten).
 - **PWA:** Manifest, Icons (192/512/maskable), Service Worker, App-Shell offline; im LAN-HTTP
   eingeschränkt (siehe Offline-Verhalten).
+
+### 3D-Karte
+
+![3D-Karte mit extrudierten Gebäuden](docs/preview-3d.webp)
+
+Im Kartenstil **3D-Karte** (Beispiel-Show: `staedte-der-welt`) zeigt WeltBlick statt des
+Satellitenbilds eine helle Vektorkarte mit echten, aus OpenStreetMap-Daten extrudierten Gebäuden:
+Hochhäuser, Straßen, Flüsse, Parks und Ortsnamen. Die Kamera umkreist die Stadt im 360°-Orbit,
+Zoom und Neigung sind auf das Vektormaterial abgestimmt. Für Natur- und Wahrzeichen-Orte bleibt
+der Satellit mit 3D-Terrain die detailreichste Wahl – beides lässt sich pro Show umschalten.
 
 ### Bildschirm-Modus / „Stream“
 
@@ -133,8 +154,9 @@ beides nicht. Für ein Backup reicht ein Proxmox-Snapshot des Containers oder `v
 
 ## Offline-Verhalten & PWA
 
-- **Online-only für Karten & Daten:** Satellitenkacheln (Esri), Terrain (AWS/Mapzen) und Ortsdaten
-  kommen aus dem Netz; die App ist daher bewusst online-only.
+- **Online-only für Karten & Daten:** Satellitenkacheln (Esri), Terrain (AWS/Mapzen),
+  Vektorkacheln/Gebäude (OpenFreeMap) und Ortsdaten kommen aus dem Netz; die App ist daher bewusst
+  online-only.
 - **App-Shell offline:** Der Service Worker cached die Shell (HTML/JS/CSS/Icons). Nach einem
   Online-Besuch zeigt die App offline eine klare Meldung („Keine Verbindung zum Server.“ /
   „Keine Verbindung zur Show“ mit „Erneut versuchen“) statt einer weißen Seite.
@@ -158,7 +180,7 @@ WeltBlick-Proxmox/
 │   └── geocode.py                # Google-Maps-Link-Parser + Nominatim-Suche (Cache)
 ├── app/frontend/                 # React 19 + Vite 8 + MapLibre GL JS 5
 │   ├── src/pages/                # Dashboard, Orte, Shows, Show-Editor, Show (Vollbild)
-│   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit, Labels, 3D-Terrain, Kamera
+│   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, 360°-Orbit
 │   └── public/                   # Manifest, Service Worker, Icons
 ├── harness/                      # Tests: test_api.py, ui_check.py, run.sh, verify_catalog.py
 ├── docs/                         # Vorschaubilder
@@ -170,10 +192,13 @@ WeltBlick-Proxmox/
   `/api/show/<slug>`.
 - **Frontend:** React 19, React Router, Vite 8, MapLibre GL JS 5. Keine UI-Bibliothek, kein
   Tracking, keine externen Fonts.
-- **Karten:** Satellit © Esri, Maxar, Earthstar Geographics; Labels © Esri; Höhe: AWS Terrain
-  Tiles / Mapzen (Terrarium). Attribution wird auf der Show-Seite eingeblendet. Kein Google-API-Key
-  nötig; „Google-Maps-Places“ werden als Links/Koordinaten importiert. Eigene Kachel-URLs können
-  beim Build über `VITE_IMAGERY_URL`, `VITE_LABELS_URL`, `VITE_DEM_URL` gesetzt werden.
+- **Karten:** Satellit © Esri, Maxar, Earthstar Geographics; Labels © Esri; 3D-Karte:
+  OpenFreeMap / OpenMapTiles © OpenStreetMap-Mitwirkende (Gebäude mit `render_height` und
+  `render_min_height` als `fill-extrusion`); Höhe: AWS Terrain Tiles / Mapzen (Terrarium).
+  Attribution wird auf der Show-Seite eingeblendet. Kein Google-API-Key nötig;
+  „Google-Maps-Places“ werden als Links/Koordinaten importiert. Eigene Kachel-URLs können beim
+  Build über `VITE_IMAGERY_URL`, `VITE_LABELS_URL`, `VITE_DEM_URL`, `VITE_OSM_TILES_URL` gesetzt
+  werden.
 - **Sicherheit:** Keine Authentifizierung – gedacht für das eigene LAN. Port 8797 nicht ins
   Internet freigeben. Der Google-Link-Import kontaktiert nur Google-Hosts (kein SSRF) und
   Nominatim wird nur auf Nutzeraktion angefragt.
@@ -183,7 +208,7 @@ WeltBlick-Proxmox/
 Alles ohne Proxmox lauffähig:
 
 ```bash
-# Backend-/API-/Parser-Tests (14 Tests, ohne Netz)
+# Backend-/API-/Parser-Tests (15 Tests, ohne Netz)
 .venv/bin/python -m pytest harness/test_api.py -q      # oder: pip install pytest
 
 # Mock-PVE-Harness für den Installer (63 Checks, ohne Proxmox)
@@ -205,9 +230,10 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   768/1024/1280/1440/1920 px (kein horizontales Scrollen, keine Überläufer, Inputs ≥ 16 px,
   Touch-Ziele ≥ 40 px, Fokus sichtbar), PWA-Bausteine, Service Worker + Offline-Test über
   `localhost`, Show-Seite (MapLibre-Canvas, Satellit + Terrain + Labels-Toggle, Auto-Wechsel,
-  Pause/Weiter, Pfeiltasten, Overlay-Toggle, Vollbild-Button) sowie Admin-Abläufe (Ort
-  anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen, Intervall setzen,
-  speichern, öffentliche Show, löschen).
+  Pause/Weiter, Pfeiltasten, Overlay-Toggle, Vollbild-Button), 3D-Karte (Vektor-Kacheln,
+  Ortsnamen-Font, Attribution, keine Satellitenkacheln) sowie Admin-Abläufe (Ort
+  anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen, Kartenstil
+  Satellit/3D-Karte, 3D-Gebäude-Schalter, Intervall setzen, speichern, öffentliche Show, löschen).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -245,6 +271,15 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   45 s (Weltreise) bzw. 40 s (Naturwunder) erhöht; UI-Check gegen die Live-Instanz erneut
   **240/240 grün**. Vorschaubilder von der Live-Instanz neu aufgenommen
   (Taj Mahal im Heldenblick, 03/14).
+- **Update auf v1.2.0 (2026-12-24, Commit `35fa061`):** `--update --id 124 --non-interactive`
+  → Exit 0; Service + Health `1.2.0` grün. Die Datenbank-Migration ergänzte die Spalten
+  `perspectives`, `buildings`, `style` und einmalig acht neue Beispiel-Shows – die bestehenden
+  Shows blieben unverändert (Weltreise weiter 45 s/14 Orte, Naturwunder 40 s/12 Orte), insgesamt
+  **10 Shows, 89 Orte**; `staedte-der-welt` startet als 3D-Karte (`style: 3d`, Labels an).
+  UI-Check gegen die Live-Instanz: **252/252 grün** (inkl. 3D-Karte mit OpenFreeMap-Vektorkacheln,
+  Ortsnamen-Font, Kartenstil-Umschalter, 3D-Gebäude-Toggle). Vorschaubilder von der Live-Instanz
+  neu aufgenommen (`preview.png`, `preview-mobile.png`, `preview-show.webp` mit Taj Mahal 03/14,
+  neu `preview-3d.webp` mit Manhattan in der 3D-Karte).
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
   (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
@@ -260,6 +295,12 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   exakte Zeitzone (keine Sommerzeit/Sonderzonen).
 - **Kartenkacheln:** Esri-Satellit max. Zoom ~19; bei sehr hohen Zoomstufen können Details fehlen.
   Labels sind standardmäßig aus (ruhigeres Bild) und pro Show zuschaltbar.
+- **3D-Karte:** Die OpenFreeMap-Vektorkacheln enden bei Zoom 14 und werden darüber überzoomt;
+  die 3D-Karte nutzt deshalb Zoom ~14,5–15,3 und zeigt Gebäude als vereinfachte Kubaturen
+  (OpenStreetMap `render_height`/`render_min_height`), keine Fotomodelle. Bei Wahrzeichen wie
+  Eiffelturm oder Taj Mahal wirken die extrudierten Grundrisse grob – dafür ist der Satellit
+  gedacht. Der Schalter „3D-Gebäude“ ist nur im 3D-Kartenstil aktiv; im Satellit-Stil bleibt das
+  Luftbild frei von OSM-Kubaturen.
 - **Google-Tiles:** Es werden bewusst keine inoffiziellen Google-Kachel-Endpunkte genutzt
   (Lizenz/ToS); Standard ist Esri World Imagery. Eigene Kachel-URLs sind änderbar (siehe Technik).
 - **PWA/Offline/Wake Lock im LAN:** siehe „Offline-Verhalten & PWA“ – volle Funktion nur mit
@@ -273,5 +314,5 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
 ## Lizenz
 
 MIT – siehe [LICENSE](LICENSE). Karten- und Terrain-Daten unterliegen den Lizenzen der jeweiligen
-Anbieter (Esri, Maxar, Earthstar Geographics, OpenStreetMap/Nominatim, AWS/Mapzen Terrain Tiles);
-die Attribution ist in der Show-Ansicht eingebunden.
+Anbieter (Esri, Maxar, Earthstar Geographics, OpenFreeMap/OpenMapTiles, OpenStreetMap/Nominatim,
+AWS/Mapzen Terrain Tiles); die Attribution ist in der Show-Ansicht eingebunden.

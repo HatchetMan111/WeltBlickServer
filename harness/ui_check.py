@@ -525,7 +525,9 @@ def run_admin_checks(browser, base: str):
     page.wait_for_selector(".modal-panel")
     page.fill("#new-show-name", "UI Testshow")
     page.get_by_role("button", name="Show anlegen").click()
-    page.wait_for_url("**/shows/*", timeout=10000)
+    # SPA-Navigation per history.pushState: location.pathname direkt prüfen
+    # (wait_for_url kann bei same-document-Navigationen hängen bleiben)
+    page.wait_for_function("() => /^\\/shows\\/\\d+/.test(location.pathname)", timeout=10000)
     page.wait_for_selector(".playlist-empty", timeout=10000)
 
     add_buttons = page.locator(".picker-item button")
