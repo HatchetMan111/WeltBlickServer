@@ -350,6 +350,7 @@ def run_show_checks(browser, base: str, shots: Path):
     check("Show: Show-Titel + Fortschritt sichtbar", bool(title0) and "/" in counter0, f"{title0} {counter0}")
     check("Show: Overlay zeigt Beschreibung", page.locator(".show-desc").count() > 0)
     check("Show: Fortschrittsbalken vorhanden", page.locator(".show-progress span").count() == 1)
+    check("Show: Overlay-Titel groß + Beschreibung lesbar", page.locator(".show-title").evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 36"))
     page.screenshot(path=str(shots / "show-desktop.png"))
 
     # Auto-Wechsel nach Intervall (6 s)
@@ -489,6 +490,7 @@ def run_admin_checks(browser, base: str):
     add_buttons.nth(0).click()  # nach dem ersten Hinzufügen rutscht der nächste an Position 0
     wait_settled(page, 300)
     check("Admin: Orte zur Show hinzugefügt", page.locator(".playlist-item").count() == 2)
+    check("Admin: Perspektiven-Schalter vorhanden", page.locator("#show-perspectives").count() == 1)
     page.get_by_role("button", name="30 s", exact=True).click()
     check("Admin: Intervall auf 30 s gesetzt", page.locator(".setting-value").first.inner_text().strip() == "30 s")
     page.locator(".editor-actions .btn-primary").click()

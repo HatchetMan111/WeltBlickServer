@@ -15,7 +15,7 @@ const EFFECT_OPTIONS = [
   { value: 'fly', label: 'Flug', hint: 'Die Kamera fliegt sichtbar zum nächsten Ort.' },
 ]
 
-const QUICK_INTERVALS = [10, 15, 20, 30, 45, 60]
+const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120]
 
 function pickForm(show) {
   return {
@@ -30,6 +30,7 @@ function pickForm(show) {
     labels: Boolean(show.labels),
     overlay: Boolean(show.overlay),
     clock: Boolean(show.clock),
+    perspectives: show.perspectives !== false,
   }
 }
 
@@ -262,6 +263,14 @@ export default function ShowEditor() {
               <span className="field-label">Kamerabewegung</span>
               <Segmented options={MOTION_OPTIONS} value={form.motion} onChange={(v) => setField('motion', v)} ariaLabel="Kamerabewegung" />
             </div>
+
+            <Toggle
+              label="Mehrere Perspektiven pro Ort"
+              hint="Weitwinkel → Heldenblick → Detail: Die Kamera fährt pro Ort mehrere Blickwinkel ab, damit man den Ort besser erkennt. Bei „Ruhig“ bleibt die Kamera stehen."
+              checked={form.perspectives}
+              onChange={(v) => setField('perspectives', v)}
+              id="show-perspectives"
+            />
 
             <Toggle
               label="Zufällige Reihenfolge"

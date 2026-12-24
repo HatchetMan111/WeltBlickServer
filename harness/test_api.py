@@ -214,6 +214,7 @@ def test_show_crud_order_and_public(client):
         "labels": True,
         "overlay": True,
         "clock": False,
+        "perspectives": False,
         "place_ids": chosen,
     })
     assert created.status_code == 201
@@ -221,12 +222,14 @@ def test_show_crud_order_and_public(client):
     assert show["slug"] == "test-reise"
     assert show["place_ids"] == chosen
     assert show["shuffle"] is True and show["terrain"] is False
+    assert show["perspectives"] is False
     show_id = show["id"]
 
     patched = client.patch(f"/api/shows/{show_id}", json={
-        "interval": 40, "place_ids": list(reversed(chosen)),
+        "interval": 40, "perspectives": True, "place_ids": list(reversed(chosen)),
     }).json()
     assert patched["interval"] == 40
+    assert patched["perspectives"] is True
     assert patched["place_ids"] == list(reversed(chosen))
 
     detail = client.get(f"/api/shows/{show_id}").json()
@@ -235,6 +238,7 @@ def test_show_crud_order_and_public(client):
     public = client.get("/api/show/test-reise").json()
     assert public["show"]["name"] == "Test Reise"
     assert public["show"]["interval"] == 40
+    assert public["show"]["perspectives"] is True
     assert [p["id"] for p in public["places"]] == list(reversed(chosen))
     assert len(public["categories"]) == len(CATEGORIES)
 
@@ -266,7 +270,10 @@ def test_default_shows_exist(client):
     shows = {s["slug"]: s for s in client.get("/api/shows").json()}
     assert "weltreise" in shows
     assert shows["weltreise"]["place_count"] == 14
+    assert shows["weltreise"]["interval"] == 45
+    assert shows["weltreise"]["perspectives"] is True
     assert shows["naturwunder"]["place_count"] == 12
+    assert shows["naturwunder"]["interval"] == 40
 
 
 def test_static_pwa_and_spa(client):

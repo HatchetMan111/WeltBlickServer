@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS shows (
     labels      INTEGER NOT NULL DEFAULT 0,
     overlay     INTEGER NOT NULL DEFAULT 1,
     clock       INTEGER NOT NULL DEFAULT 1,
+    perspectives INTEGER NOT NULL DEFAULT 1,
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
@@ -88,6 +89,10 @@ def init_db() -> None:
     try:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        # Migration: perspectives-Spalte in bestehenden Datenbanken ergänzen
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(shows)").fetchall()}
+        if "perspectives" not in columns:
+            conn.execute("ALTER TABLE shows ADD COLUMN perspectives INTEGER NOT NULL DEFAULT 1")
         conn.commit()
 
         place_count = conn.execute("SELECT COUNT(*) AS c FROM places").fetchone()["c"]
@@ -128,14 +133,14 @@ def seed_default_shows(conn: sqlite3.Connection) -> None:
     for show in DEFAULT_SHOWS:
         cur = conn.execute(
             """INSERT INTO shows (slug, name, description, interval, transition, shuffle,
-                                  motion, effect, terrain, labels, overlay, clock,
+                                  motion, effect, terrain, labels, overlay, clock, perspectives,
                                   created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 show["slug"], show["name"], show["description"], show["interval"],
                 show["transition"], show["shuffle"], show["motion"], show["effect"],
                 show["terrain"], show["labels"], show["overlay"], show["clock"],
-                stamp, stamp,
+                show.get("perspectives", 1), stamp, stamp,
             ),
         )
         show_id = cur.lastrowid
@@ -192,6 +197,7 @@ def row_to_show(row: sqlite3.Row, place_count: int | None = None) -> dict:
         "labels": bool(row["labels"]),
         "overlay": bool(row["overlay"]),
         "clock": bool(row["clock"]),
+        "perspectives": bool(row["perspectives"]) if "perspectives" in row.keys() else True,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }

@@ -9,26 +9,60 @@ const LABELS_URL = import.meta.env.VITE_LABELS_URL
 const DEM_URL = import.meta.env.VITE_DEM_URL
   || 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
 
-function computePose(place, motion) {
-  const zoom = Number(place.zoom) || 13
-  const pitch = Math.min(75, Math.max(0, Number(place.pitch ?? 55)))
+function clampZoom(z) {
+  return Math.min(18.9, Math.max(2, z))
+}
+
+function clampPitch(p) {
+  return Math.min(74, Math.max(0, p))
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+}
+
+/**
+ * Blickwinkel-Sequenz für einen Ort.
+ * Mit Perspektiven: Weitwinkel (Kontext) → Heldenblick (3D) → Detail (nah).
+ * Bei kurzem Intervall (< 14 s) oder „Ruhig“ bleibt es bei einem einzelnen Bild.
+ */
+function buildShots(place, motion, perspectives, intervalSec) {
+  const zoom = clampZoom(Number(place.zoom) || 13)
+  const pitch = clampPitch(Number(place.pitch ?? 55))
   const bearing = Number(place.bearing) || 0
-  let z0 = zoom
-  let z1 = zoom
-  let b0 = bearing
-  let b1 = bearing
-  if (motion === 'orbit') {
-    z0 = zoom - 0.12
-    z1 = Math.min(19.2, zoom + 0.16)
-    b0 = bearing - 7
-    b1 = bearing + 7
-  } else if (motion === 'zoom') {
-    z0 = zoom - 0.42
-    z1 = Math.min(19.2, zoom + 0.38)
-    b0 = bearing - 2
-    b1 = bearing + 4
+
+  if (motion === 'still') {
+    return [{ start: { zoom, pitch, bearing }, end: { zoom, pitch, bearing } }]
   }
-  return { z0, z1, b0, b1, pitch }
+
+  if (!perspectives || intervalSec < 14) {
+    const spread = motion === 'zoom'
+      ? { z0: -0.42, z1: 0.38, b0: -2, b1: 4 }
+      : { z0: -0.12, z1: 0.16, b0: -7, b1: 7 }
+    return [{
+      start: { zoom: clampZoom(zoom + spread.z0), pitch, bearing: bearing + spread.b0 },
+      end: { zoom: clampZoom(zoom + spread.z1), pitch, bearing: bearing + spread.b1 },
+    }]
+  }
+
+  const wide = {
+    start: { zoom: clampZoom(zoom - 1.15), pitch: clampPitch(Math.max(22, pitch - 26)), bearing: bearing - 32 },
+    end: { zoom: clampZoom(zoom - 0.72), pitch: clampPitch(Math.max(24, pitch - 20)), bearing: bearing - 16 },
+  }
+  const hero = {
+    start: { zoom: clampZoom(zoom - 0.12), pitch, bearing: bearing - 4 },
+    end: { zoom: clampZoom(zoom + 0.28), pitch, bearing: bearing + 12 },
+  }
+  const close = {
+    start: { zoom: clampZoom(zoom + 0.72), pitch: clampPitch(pitch + 8), bearing: bearing + 28 },
+    end: { zoom: clampZoom(zoom + 1.08), pitch: clampPitch(pitch + 8), bearing: bearing + 44 },
+  }
+  if (motion === 'zoom') {
+    for (const shot of [wide, hero, close]) {
+      shot.end.zoom = clampZoom(shot.end.zoom + 0.22)
+    }
+  }
+  return intervalSec >= 28 ? [wide, hero, close] : [wide, hero]
 }
 
 const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady }, ref) {
@@ -184,10 +218,13 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
       const gen = ++genRef.current
       clearTimers()
 
-      const intervalMs = Math.max(2, Number(opts.interval) || 20) * 1000
+      const intervalSec = Math.max(2, Number(opts.interval) || 20)
+      const intervalMs = intervalSec * 1000
       const effect = opts.effect === 'fly' ? 'fly' : 'fade'
       const motionOpt = ['orbit', 'zoom', 'still'].includes(opts.motion) ? opts.motion : 'orbit'
-      const { z0, z1, b0, b1, pitch } = computePose(place, motionOpt)
+      const perspectives = opts.perspectives !== false
+      const shots = buildShots(place, motionOpt, perspectives, intervalSec)
+      const first = shots[0].start
       const center = [Number(place.lng), Number(place.lat)]
       const instant = Boolean(opts.instant) || firstRef.current
       firstRef.current = false
@@ -197,25 +234,53 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         veil.style.transitionDuration = `${duration}s`
         veil.style.opacity = String(opacity)
       }
-      const jump = () => {
+      const jump = (pose) => {
         if (gen !== genRef.current) return
-        map.jumpTo({ center, zoom: z0, pitch, bearing: b0 })
+        map.jumpTo({ center, zoom: pose.zoom, pitch: pose.pitch, bearing: pose.bearing })
       }
-      const startMotion = (delayMs) => {
+      const runSequence = (budgetMs) => {
         if (gen !== genRef.current) return
-        const duration = Math.max(900, intervalMs - delayMs)
-        map.easeTo({
-          center, zoom: z1, pitch, bearing: b1,
-          duration, easing: (t) => t, essential: true,
-        })
+        const count = shots.length
+        const total = Math.max(1400, budgetMs)
+        if (count === 1) {
+          const shot = shots[0]
+          map.easeTo({
+            center, zoom: shot.end.zoom, pitch: shot.end.pitch, bearing: shot.end.bearing,
+            duration: total, easing: (t) => t, essential: true,
+          })
+          return
+        }
+        // Blickwinkel nacheinander: sanftes Driften im Blickwinkel, weicher Schwenk zum nächsten
+        const transMs = Math.round(Math.min(3600, Math.max(1800, total * 0.1)))
+        const driftMs = Math.max(900, Math.round((total - (count - 1) * transMs) / count))
+        const drift = (idx) => {
+          if (gen !== genRef.current) return
+          const shot = shots[idx]
+          map.easeTo({
+            center, zoom: shot.end.zoom, pitch: shot.end.pitch, bearing: shot.end.bearing,
+            duration: driftMs, easing: (t) => t, essential: true,
+          })
+          if (idx + 1 < count) {
+            later(() => {
+              if (gen !== genRef.current) return
+              const next = shots[idx + 1].start
+              map.easeTo({
+                center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing,
+                duration: transMs, easing: easeInOutCubic, essential: true,
+              })
+              later(() => drift(idx + 1), transMs)
+            }, driftMs)
+          }
+        }
+        drift(0)
       }
 
       if (instant) {
-        jump()
+        jump(first)
         setVeil(0, 0)
         requestAnimationFrame(() => {
           if (gen !== genRef.current) return
-          startMotion(0)
+          runSequence(intervalMs)
         })
         return
       }
@@ -224,30 +289,34 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         const transitionMs = Math.min(Math.max(0.5, Number(opts.transition) || 2), 10) * 1000
         const flightMs = Math.max(600, Math.min(transitionMs, intervalMs * 0.55))
         setVeil(0, 0)
-        map.flyTo({ center, zoom: z0, pitch, bearing: b0, duration: flightMs, curve: 1.35, essential: true })
+        map.flyTo({ center, zoom: first.zoom, pitch: first.pitch, bearing: first.bearing, duration: flightMs, curve: 1.35, essential: true })
         let moved = false
         const onEnd = () => {
           if (moved) return
           moved = true
           map.off('moveend', onEnd)
           if (gen !== genRef.current) return
-          startMotion(flightMs + 60)
+          runSequence(Math.max(1500, intervalMs - flightMs - 60))
         }
         map.on('moveend', onEnd)
         later(() => {
           if (gen !== genRef.current) return
-          if (!moved) { moved = true; map.off('moveend', onEnd); startMotion(flightMs + 60) }
+          if (!moved) {
+            moved = true
+            map.off('moveend', onEnd)
+            runSequence(Math.max(1500, intervalMs - flightMs - 60))
+          }
         }, flightMs + 500)
       } else {
-        // Überblenden: kurz dunkel, umschalten, weich auftauen, dann langsame Bewegung
+        // Überblenden: kurz dunkel, auf den ersten Blickwinkel umschalten, weich auftauen, dann Perspektivenfahrt
         setVeil(1, 0.38)
         later(() => {
           if (gen !== genRef.current) return
-          jump()
+          jump(first)
           later(() => {
             if (gen !== genRef.current) return
             setVeil(0, 0.95)
-            startMotion(1000)
+            later(() => runSequence(Math.max(1500, intervalMs - 1470)), 1000)
           }, 70)
         }, 400)
       }

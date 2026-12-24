@@ -236,6 +236,7 @@ export default function Show() {
       transition: s.transition ?? 2,
       motion: s.motion || 'orbit',
       interval: intervalRef.current,
+      perspectives: s.perspectives !== false,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, play.seq, stageReady])
