@@ -310,12 +310,22 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   automatisch auf die 3D-Karte. Lokal getestet: pytest **15/15**, Mock-Harness **63/63**,
   Playwright **262/262** (inkl. Taj-Modellwechsel und Machu-Picchu-Terrain-Regression).
   Vorschau: `docs/preview-model.webp` (Taj Mahal als 3D-Modell).
-- **v1.3.1 (26.12.2026):** Drehtempo deutlich reduziert: Der Rundumblick läuft jetzt mit ca.
-  **8°/s** (bei 45 s rund 200°, bei 60 s 270°, ab 80 s 360°) statt zuvor über 20°/s; im
-  ‎3D-Modell-Orbit ebenso. Der Übergang zum Detail schwenkt nicht mehr zurück, sondern führt
+- **v1.3.1 (26.12.2026, Commit `dfed767`):** Drehtempo deutlich reduziert: Der Rundumblick läuft
+  jetzt mit ca. **8°/s** (bei 45 s rund 200°, bei 60 s 270°, ab 80 s 360°) statt zuvor über 20°/s;
+  im 3D-Modell-Orbit ebenso. Der Übergang zum Detail schwenkt nicht mehr zurück, sondern führt
   die Drehung sanft weiter (+8° im Übergang, +18° im Detail). Neue Gewichtung: Orbit bekommt
-  ~66–68 % der Zeit, Weitwinkel und Detail bleiben kurz. Lokal: pytest 15/15, Harness 63/63,
-  Playwright 262/262.
+  ~66–68 % der Zeit, Weitwinkel und Detail bleiben kurz.
+  **Live-Neuinstallation nach Host-Ausfall (26.12.2026):** ProxSmartHome war zwischenzeitlich
+  offline; nach dem Wiederanlauf fehlte der alte CT 124 (Config + Disk weg). Frisch-Installation
+  per Installer (`install/weltblick.sh`, `CTID=124 --non-interactive`, `REPO_URL` lokaler Mirror,
+  Commit `dfed767`) → **Exit 0**, Debian-13-Template, Storage `local` 6 GB, Service `active`,
+  `GET /health` = `{"status":"ok","app":"weltblick","version":"1.3.1"}`, **10 Shows, 89 Orte**,
+  neue DHCP-IP **10.120.1.65:8797** (Verwaltung `http://10.120.1.65:8797/`). UI-Check live per
+  SSH-Tunnel: **pytest 15/15**, Mock-Harness **63/63**, Playwright **262/262 grün** (inkl.
+  Taj-Modellwechsel, 3D-Karte, Machu-Picchu-Terrain-Regression, PWA/Offline). Vorschaubilder von
+  der Live-Instanz neu aufgenommen: `preview.png`, `preview-mobile.png`, `preview-show.webp`
+  (Machu Picchu im Satellit-Orbit), `preview-3d.webp` (Manhattan in der 3D-Karte),
+  `preview-model.webp` (Taj Mahal als 3D-Modell).
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
   (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
@@ -332,11 +342,12 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
 - **Kartenkacheln:** Esri-Satellit max. Zoom ~19; bei sehr hohen Zoomstufen können Details fehlen.
   Labels sind standardmäßig aus (ruhigeres Bild) und pro Show zuschaltbar.
 - **3D-Karte:** Die OpenFreeMap-Vektorkacheln enden bei Zoom 14 und werden darüber überzoomt;
-  die 3D-Karte nutzt deshalb Zoom ~14,5–15,3 und zeigt Gebäude als vereinfachte Kubaturen
-  (OpenStreetMap `render_height`/`render_min_height`), keine Fotomodelle. Bei Wahrzeichen wie
-  Eiffelturm oder Taj Mahal wirken die extrudierten Grundrisse grob – dafür ist der Satellit
-  gedacht. Der Schalter „3D-Gebäude“ ist nur im 3D-Kartenstil aktiv; im Satellit-Stil bleibt das
-  Luftbild frei von OSM-Kubaturen.
+  die 3D-Karte zeigt Gebäude als vereinfachte Kubaturen (OpenStreetMap `render_height`/
+  `render_min_height`), keine Fotomodelle. Für Bauwerke mit guter OSM-3D-Geometrie gibt es
+  getunte Nahansichts-Presets (`models.js`); dort wird das Modell bei Zoom ~16 im Orbit gezeigt.
+  Im Satellit-Stil bleibt das Luftbild frei von OSM-Kubaturen, außer die Show wechselt für die
+  3D-Modell-Nahansicht bewusst auf die 3D-Karte. Der Schalter „3D-Gebäude & 3D-Modelle“ steuert
+  beides global; ausgeschaltet bleibt es beim Satellit-Luftbild.
 - **Google-Tiles:** Es werden bewusst keine inoffiziellen Google-Kachel-Endpunkte genutzt
   (Lizenz/ToS); Standard ist Esri World Imagery. Eigene Kachel-URLs sind änderbar (siehe Technik).
 - **PWA/Offline/Wake Lock im LAN:** siehe „Offline-Verhalten & PWA“ – volle Funktion nur mit
