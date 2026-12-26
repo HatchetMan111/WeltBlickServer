@@ -395,8 +395,10 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Health `{"status":"ok","app":"weltblick","version":"1.4.0"}`, 10 Shows/89 Orte,
   `/models/eiffel-tower.glb` = `200 model/gltf-binary`, Frontend-Build in 5 s; UI-Check live per
   SSH-Tunnel → **268/268 grün** (inkl. Taj-Bühne, Eiffelturm-GLB, Machu-Picchu-Terrain, PWA/Offline,
-  Admin). Vorschaubilder: `preview-model.webp` (Taj 3D), `preview-eiffel.webp`,
-  `preview-christus.webp` neu; `preview.png`/`preview-mobile.png` von der Live-Instanz.
+  Admin). **Reboot-Test:** `pct reboot 124` → Service wieder `active`, `GET /health` =
+  `{"status":"ok","app":"weltblick","version":"1.4.0"}`, `onboot: 1`. Vorschaubilder:
+  `preview-model.webp` (Taj 3D), `preview-eiffel.webp`, `preview-christus.webp` neu;
+  `preview.png`/`preview-mobile.png` von der Live-Instanz.
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
   (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
