@@ -94,6 +94,8 @@ Nach der Installation:
 
 ![3D-Karte mit extrudierten Gebäuden](docs/preview-3d.webp)
 
+![Taj Mahal als Marmor-3D-Modell in der Nahansicht](docs/preview-model.webp)
+
 Im Kartenstil **3D-Karte** (Beispiel-Show: `staedte-der-welt`) zeigt WeltBlick statt des
 Satellitenbilds eine helle Vektorkarte mit echten, aus OpenStreetMap-Daten extrudierten Gebäuden:
 Hochhäuser, Straßen, Flüsse, Parks und Ortsnamen. Die Kamera umkreist die Stadt im 360°-Orbit,
@@ -299,6 +301,18 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Ortsnamen-Font, Kartenstil-Umschalter, 3D-Gebäude-Toggle). Vorschaubilder von der Live-Instanz
   neu aufgenommen (`preview.png`, `preview-mobile.png`, `preview-show.webp` mit Taj Mahal 03/14,
   neu `preview-3d.webp` mit Manhattan in der 3D-Karte).
+- **v1.3.0 (26.12.2026, Commit `d0a6335`):** MapLibre-6-Upgrade behebt den Terrain-Blackscreen
+  (Machu Picchu, Matterhorn, Everest) – nachgewiesen mit Helligkeits-Regression im UI-Check und
+  Frame-/State-Analyse (MapLibre 5.24 lieferte mit Terrain beim Orbit einen leeren Canvas,
+  MapLibre 6.23.1 nicht; Worker wird per `setWorkerUrl` aus dem Vite-Build geladen).
+  Neu: **3D-Modell-Nahansichten** (Taj Mahal, Eiffelturm, Kolosseum, Angkor Wat, Pyramiden,
+  Städte …) mit Marmor-/Elfenbein-Palette; Satellit-Shows wechseln für die Detailansicht
+  automatisch auf die 3D-Karte. Lokal getestet: pytest **15/15**, Mock-Harness **63/63**,
+  Playwright **262/262** (inkl. Taj-Modellwechsel und Machu-Picchu-Terrain-Regression).
+  Vorschau: `docs/preview-model.webp` (Taj Mahal als 3D-Modell). **Live-Update auf CT 124
+  steht noch aus** – ProxSmartHome (10.120.1.11) war am 26.12.2026 nicht erreichbar
+  (kein Route/Ping; CT 10.120.1.137 ebenfalls offline); Update wird nachgeholt, sobald der
+  Host wieder online ist.
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
   (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
