@@ -416,7 +416,7 @@ export default function Show() {
           <div className="show-attrib" aria-hidden="true">
             {show?.style === '3d'
               ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
-              : 'Satellit © Esri, Maxar, Earthstar Geographics · Labels © Esri · Höhe © AWS/Mapzen'}
+              : 'Satellit © Esri, Maxar, Earthstar Geographics · 3D-Modell © OpenFreeMap/OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'}
           </div>
 
           <div className={`show-controls ${uiVisible ? 'is-visible' : ''}`} role="group" aria-label="Show-Steuerung">

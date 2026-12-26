@@ -1,5 +1,5 @@
 /* WeltBlick Service Worker – App-Shell offline, API & Tiles nie cachen. */
-const CACHE = 'weltblick-shell-v1.2.0';
+const CACHE = 'weltblick-shell-v1.3.0';
 const SHELL = [
   '/',
   '/manifest.webmanifest',

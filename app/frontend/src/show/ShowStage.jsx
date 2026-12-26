@@ -1,6 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import maplibregl from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { modelConfig } from './models.js'
+
+// MapLibre 6 liefert den Worker als separate Datei – Vite muss ihn mit ausliefern
+maplibregl.setWorkerUrl(maplibreWorkerUrl)
 
 const IMAGERY_URL = import.meta.env.VITE_IMAGERY_URL
   || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
@@ -33,6 +38,18 @@ const LIGHT_SKY = {
 const VECTOR_BASE_LAYERS = ['landcover', 'park', 'water', 'waterway', 'boundary', 'road-minor', 'road-major']
 const VECTOR_LABEL_LAYERS = ['place-small', 'place-city', 'water-name']
 
+// Marmor-/Elfenbein-Palette für extrudierte Gebäude: OSM-Farben bleiben erhalten,
+// „white“ (z. B. Taj Mahal) bekommt eine warme Marmor-Schattierung statt Weissflächen.
+const IVORY_GRADIENT = ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 0],
+  0, '#cbbfa7', 40, '#ded2ba', 120, '#f0e4cc', 300, '#fff6e2']
+const MARBLE_GRADIENT = ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 0],
+  0, '#b9ac93', 15, '#d8ccb4', 40, '#efe5d2', 70, '#fffaf0', 300, '#ffffff']
+const BUILDING_COLOR = ['case',
+  ['==', ['downcase', ['to-string', ['coalesce', ['get', 'colour'], '']]], 'white'], MARBLE_GRADIENT,
+  ['has', 'colour'], ['to-color', ['get', 'colour']],
+  IVORY_GRADIENT,
+]
+
 function clampZoom(z) {
   return Math.min(18.9, Math.max(2, z))
 }
@@ -45,53 +62,143 @@ function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
+function singleShot(motion, zoom, pitch, bearing, styleKey) {
+  if (motion === 'still') {
+    return [{ style: styleKey, start: { zoom, pitch, bearing }, end: { zoom, pitch, bearing } }]
+  }
+  if (motion === 'zoom') {
+    return [{
+      style: styleKey,
+      start: { zoom: clampZoom(zoom - 0.42), pitch, bearing: bearing - 2 },
+      end: { zoom: clampZoom(zoom + 0.38), pitch, bearing: bearing + 4 },
+    }]
+  }
+  return [{
+    style: styleKey,
+    start: { zoom: clampZoom(zoom - 0.12), pitch, bearing: bearing - 7 },
+    end: { zoom: clampZoom(zoom + 0.16), pitch, bearing: bearing + 7 },
+  }]
+}
+
+/** Komplette 3D-Karten-Sequenz um ein Bauwerksmodell (Weitwinkel → 360°-Orbit → Detail) */
+function modelShots(model, motion, intervalSec) {
+  const zoomBoost = motion === 'zoom' ? 0.22 : 0
+  const orbitAmount = intervalSec >= 28 ? 360 : 180
+  const wide = {
+    style: '3d',
+    start: { zoom: clampZoom(model.zoom - 0.85), pitch: clampPitch(Math.max(22, model.pitch - 24)), bearing: model.bearing - 34 },
+    end: { zoom: clampZoom(model.zoom - 0.55 + zoomBoost * 0.5), pitch: clampPitch(Math.max(24, model.pitch - 18)), bearing: model.bearing - 18 },
+  }
+  const orbit = {
+    style: '3d',
+    start: { zoom: clampZoom(model.zoom - 0.12), pitch: clampPitch(model.pitch), bearing: model.bearing - 10 },
+    end: { zoom: clampZoom(model.zoom + 0.12 + zoomBoost), pitch: clampPitch(model.pitch), bearing: model.bearing - 10 + orbitAmount },
+    orbit: orbitAmount,
+  }
+  if (intervalSec < 28) return [wide, orbit]
+  const close = {
+    style: '3d',
+    start: { zoom: clampZoom(model.zoom + 0.26), pitch: clampPitch(model.pitch + 5), bearing: model.bearing - 55 },
+    end: { zoom: clampZoom(model.zoom + 0.42 + zoomBoost), pitch: clampPitch(model.pitch + 5), bearing: model.bearing - 35 },
+  }
+  return [wide, orbit, close]
+}
+
+/**
+ * Satellit-Show mit 3D-Modell-Ort: Weitwinkel im Luftbild → Wechsel auf die 3D-Karte,
+ * wo das extrudierte Bauwerk im 360°-Orbit von allen Seiten gezeigt wird → Nahansicht.
+ */
+function satelliteModelShots(model, place, motion, intervalSec) {
+  const rawZoom = Number(place.zoom) || 13
+  const rawPitch = clampPitch(Number(place.pitch ?? 55))
+  const rawBearing = Number(place.bearing) || 0
+  const zoomBoost = motion === 'zoom' ? 0.22 : 0
+  const orbitAmount = intervalSec >= 28 ? 360 : 180
+  const wide = {
+    style: 'satellite',
+    start: { zoom: clampZoom(rawZoom - 1.15), pitch: clampPitch(Math.max(22, rawPitch - 26)), bearing: rawBearing - 32 },
+    end: { zoom: clampZoom(rawZoom - 0.72 + zoomBoost), pitch: clampPitch(Math.max(24, rawPitch - 20)), bearing: rawBearing - 16 },
+  }
+  const modelOrbit = {
+    style: '3d',
+    start: { zoom: clampZoom(model.zoom - 0.15), pitch: clampPitch(model.pitch), bearing: model.bearing - 10 },
+    end: { zoom: clampZoom(model.zoom + 0.08 + zoomBoost), pitch: clampPitch(model.pitch), bearing: model.bearing - 10 + orbitAmount },
+    orbit: orbitAmount,
+  }
+  if (intervalSec < 28) return [wide, modelOrbit]
+  const modelClose = {
+    style: '3d',
+    start: { zoom: clampZoom(model.zoom + 0.24), pitch: clampPitch(model.pitch + 4), bearing: model.bearing - 55 },
+    end: { zoom: clampZoom(model.zoom + 0.40 + zoomBoost), pitch: clampPitch(model.pitch + 4), bearing: model.bearing - 35 },
+  }
+  return [wide, modelOrbit, modelClose]
+}
+
 /**
  * Blickwinkel-Sequenz für einen Ort.
  * Mit Perspektiven: Weitwinkel (Kontext) → 360°-Orbit (alle Seiten in 3D) → Detail (nah).
  * Bei kurzem Intervall (< 14 s) oder „Ruhig“ bleibt es bei einem einzelnen Bild.
- * Die 3D-Karte startet etwas weiter weg, damit die Gebäude als Stadtmodell wirken.
+ * Bauwerke mit 3D-Modell wechseln für die Nahansicht auf die 3D-Karte.
  */
-function buildShots(place, motion, perspectives, intervalSec, styleKey) {
+function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildingsEnabled) {
   const rawZoom = Number(place.zoom) || 13
-  // Die 3D-Karte (Vektorkacheln bis Zoom 14) wirkt zwischen ~14,5 und ~15,3 am besten
-  const zoom = styleKey === '3d'
-    ? clampZoom(Math.max(14.5, Math.min(15.3, rawZoom)))
-    : clampZoom(rawZoom)
-  const pitch = clampPitch(Number(place.pitch ?? 55))
-  const bearing = Number(place.bearing) || 0
+  const rawPitch = clampPitch(Number(place.pitch ?? 55))
+  const rawBearing = Number(place.bearing) || 0
   const zoomBoost = motion === 'zoom' ? 0.22 : 0
+  const model = buildingsEnabled ? modelConfig(place) : null
+  const short = !perspectives || intervalSec < 14 || motion === 'still'
 
-  if (motion === 'still') {
-    return [{ start: { zoom, pitch, bearing }, end: { zoom, pitch, bearing } }]
+  if (model) {
+    if (short) return singleShot(motion, model.zoom, model.pitch, model.bearing, '3d')
+    if (baseStyle === '3d') return modelShots(model, motion, intervalSec)
+    return satelliteModelShots(model, place, motion, intervalSec)
   }
 
-  if (!perspectives || intervalSec < 14) {
-    const spread = motion === 'zoom'
-      ? { z0: -0.42, z1: 0.38, b0: -2, b1: 4 }
-      : { z0: -0.12, z1: 0.16, b0: -7, b1: 7 }
-    return [{
-      start: { zoom: clampZoom(zoom + spread.z0), pitch, bearing: bearing + spread.b0 },
-      end: { zoom: clampZoom(zoom + spread.z1), pitch, bearing: bearing + spread.b1 },
-    }]
+  if (baseStyle === '3d') {
+    // 3D-Karte ohne Modell-Preset: etwas weiter weg, damit Gebäude als Stadtmodell wirken
+    const zoom = clampZoom(Math.max(14.5, Math.min(15.3, rawZoom)))
+    if (short) return singleShot(motion, zoom, rawPitch, rawBearing, '3d')
+    const wide = {
+      style: '3d',
+      start: { zoom: clampZoom(zoom - 1.15), pitch: clampPitch(Math.max(22, rawPitch - 26)), bearing: rawBearing - 32 },
+      end: { zoom: clampZoom(zoom - 0.72 + zoomBoost), pitch: clampPitch(Math.max(24, rawPitch - 20)), bearing: rawBearing - 16 },
+    }
+    const orbitAmount = intervalSec >= 28 ? 360 : 180
+    const orbit = {
+      style: '3d',
+      start: { zoom: clampZoom(zoom - 0.18), pitch: rawPitch, bearing: rawBearing - 12 },
+      end: { zoom: clampZoom(zoom + 0.18 + zoomBoost), pitch: rawPitch, bearing: rawBearing - 12 + orbitAmount },
+      orbit: orbitAmount,
+    }
+    if (intervalSec < 28) return [wide, orbit]
+    const close = {
+      style: '3d',
+      start: { zoom: clampZoom(zoom + 0.35), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 68 },
+      end: { zoom: clampZoom(zoom + 0.6 + zoomBoost), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 48 },
+    }
+    return [wide, orbit, close]
   }
 
+  // Satellit ohne 3D-Modell
+  const zoom = clampZoom(rawZoom)
+  if (short) return singleShot(motion, zoom, rawPitch, rawBearing, 'satellite')
   const wide = {
-    start: { zoom: clampZoom(zoom - 1.15), pitch: clampPitch(Math.max(22, pitch - 26)), bearing: bearing - 32 },
-    end: { zoom: clampZoom(zoom - 0.72 + zoomBoost), pitch: clampPitch(Math.max(24, pitch - 20)), bearing: bearing - 16 },
+    style: 'satellite',
+    start: { zoom: clampZoom(zoom - 1.15), pitch: clampPitch(Math.max(22, rawPitch - 26)), bearing: rawBearing - 32 },
+    end: { zoom: clampZoom(zoom - 0.72 + zoomBoost), pitch: clampPitch(Math.max(24, rawPitch - 20)), bearing: rawBearing - 16 },
   }
   const orbitAmount = intervalSec >= 28 ? 360 : 180
   const orbit = {
-    start: { zoom: clampZoom(zoom - 0.18), pitch, bearing: bearing - 12 },
-    end: { zoom: clampZoom(zoom + 0.18 + zoomBoost), pitch, bearing: bearing - 12 + orbitAmount },
+    style: 'satellite',
+    start: { zoom: clampZoom(zoom - 0.18), pitch: rawPitch, bearing: rawBearing - 12 },
+    end: { zoom: clampZoom(zoom + 0.18 + zoomBoost), pitch: rawPitch, bearing: rawBearing - 12 + orbitAmount },
     orbit: orbitAmount,
   }
   if (intervalSec < 28) return [wide, orbit]
-
-  const closeFrom = styleKey === '3d' ? 0.35 : 0.65
-  const closeTo = styleKey === '3d' ? 0.6 : 1.0
   const close = {
-    start: { zoom: clampZoom(zoom + closeFrom), pitch: clampPitch(pitch + 8), bearing: bearing - 68 },
-    end: { zoom: clampZoom(zoom + closeTo + zoomBoost), pitch: clampPitch(pitch + 8), bearing: bearing - 48 },
+    style: 'satellite',
+    start: { zoom: clampZoom(zoom + 0.65), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 68 },
+    end: { zoom: clampZoom(zoom + 1.0 + zoomBoost), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 48 },
   }
   return [wide, orbit, close]
 }
@@ -106,6 +213,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
   const firstRef = useRef(true)
   const showRef = useRef(show)
   const onReadyRef = useRef(onReady)
+  const shotStyleRef = useRef(null)
   showRef.current = show
   onReadyRef.current = onReady
 
@@ -140,6 +248,22 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
     try { map.setSky(is3d ? LIGHT_SKY : DARK_SKY) } catch { /* Sky optional */ }
   }
 
+  const applyShotStyle = (shot) => {
+    const s = showRef.current || {}
+    const base = s.style === '3d' ? '3d' : 'satellite'
+    const styleKey = shot?.style || base
+    shotStyleRef.current = styleKey
+    applyMapStyle(styleKey, Boolean(s.labels), s.buildings !== false)
+  }
+
+  const applyTerrain = (enabled) => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    try {
+      map.setTerrain(enabled ? { source: 'dem', exaggeration: 1.25 } : null)
+    } catch { /* Terrain optional */ }
+  }
+
   useEffect(() => {
     const start = initialPlace || {}
     const initialShow = showRef.current || {}
@@ -152,6 +276,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
       style: {
         version: 8,
         glyphs: GLYPHS_URL,
+        light: { anchor: 'viewport', color: '#fff6e8', intensity: 0.45, position: [1.2, 205, 35] },
         sources: {
           sat: {
             type: 'raster',
@@ -290,10 +415,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
             paint: {
               'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
               'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 0],
-              'fill-extrusion-color': ['coalesce', ['get', 'colour'],
-                ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 0],
-                  0, '#d8d0c0', 40, '#e7e0d2', 120, '#f5f0e6', 300, '#ffffff'],
-              ],
+              'fill-extrusion-color': BUILDING_COLOR,
               'fill-extrusion-opacity': 1,
               'fill-extrusion-vertical-gradient': true,
             },
@@ -401,27 +523,17 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const applyTerrain = (enabled) => {
-    const map = mapRef.current
-    if (!map || !readyRef.current) return
-    try {
-      map.setTerrain(enabled ? { source: 'dem', exaggeration: 1.25 } : null)
-    } catch { /* Terrain optional */ }
-  }
-
   // Terrain live umschalten
   useEffect(() => {
     applyTerrain(show?.terrain)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show?.terrain])
 
-  // Kartenstil, Labels & 3D-Gebäude live umschalten
+  // Labels & 3D-Gebäude live umschalten (Kartenstil des laufenden Shots beibehalten)
   useEffect(() => {
-    applyMapStyle(
-      show?.style || 'satellite',
-      Boolean(show?.labels),
-      show?.buildings !== false,
-    )
+    const s = show || {}
+    const styleKey = shotStyleRef.current || (s.style === '3d' ? '3d' : 'satellite')
+    applyMapStyle(styleKey, Boolean(s.labels), s.buildings !== false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show?.style, show?.labels, show?.buildings])
 
@@ -433,13 +545,16 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
       const gen = ++genRef.current
       clearTimers()
 
+      const activeShow = showRef.current || {}
       const intervalSec = Math.max(2, Number(opts.interval) || 20)
       const intervalMs = intervalSec * 1000
       const effect = opts.effect === 'fly' ? 'fly' : 'fade'
       const motionOpt = ['orbit', 'zoom', 'still'].includes(opts.motion) ? opts.motion : 'orbit'
       const perspectives = opts.perspectives !== false
-      const styleOpt = opts.style === '3d' ? '3d' : 'satellite'
-      const shots = buildShots(place, motionOpt, perspectives, intervalSec, styleOpt)
+      const baseStyle = opts.style === '3d' || activeShow.style === '3d' ? '3d' : 'satellite'
+      const shots = buildShots(
+        place, motionOpt, perspectives, intervalSec, baseStyle, activeShow.buildings !== false,
+      )
       const first = shots[0].start
       const center = [Number(place.lng), Number(place.lat)]
       const instant = Boolean(opts.instant) || firstRef.current
@@ -459,6 +574,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         const count = shots.length
         const total = Math.max(1400, budgetMs)
         if (count === 1) {
+          applyShotStyle(shots[0])
           const shot = shots[0]
           map.easeTo({
             center, zoom: shot.end.zoom, pitch: shot.end.pitch, bearing: shot.end.bearing,
@@ -469,7 +585,10 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         // Blickwinkel nacheinander: sanftes Driften, 360°-Orbit, weicher Schwenk zum nächsten
         const transMs = Math.round(Math.min(3600, Math.max(1800, total * 0.1)))
         const driftAvailable = Math.max(1800, total - (count - 1) * transMs)
-        const weights = count === 2 ? [0.32, 0.68] : [0.22, 0.48, 0.30]
+        const has3d = shots.some((shot) => shot.style === '3d')
+        const weights = count === 2
+          ? (shots[0].style === 'satellite' ? [0.28, 0.72] : [0.32, 0.68])
+          : (has3d ? [0.20, 0.48, 0.32] : [0.22, 0.48, 0.30])
         const driftDurations = []
         let used = 0
         weights.forEach((w, i) => {
@@ -483,6 +602,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         const driftShot = (idx) => {
           if (gen !== genRef.current) return
           const shot = shots[idx]
+          applyShotStyle(shot)
           const dur = driftDurations[idx]
           if (shot.orbit) {
             // Orbit in Segmenten (≤ 40°), damit MapLibre nicht auf den kürzesten Weg abkürzt
@@ -510,7 +630,10 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
           if (idx + 1 < count) {
             later(() => {
               if (gen !== genRef.current) return
-              const next = shots[idx + 1].start
+              const nextShot = shots[idx + 1]
+              const next = nextShot.start
+              // Kartenstil schon zu Beginn des Übergangs wechseln (z. B. Luftbild → 3D-Modell)
+              applyShotStyle(nextShot)
               map.easeTo({
                 center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing,
                 duration: transMs, easing: easeInOutCubic, essential: true,
@@ -523,6 +646,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
       }
 
       if (instant) {
+        applyShotStyle(shots[0])
         jump(first)
         setVeil(0, 0)
         requestAnimationFrame(() => {
@@ -533,6 +657,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
       }
 
       if (effect === 'fly') {
+        applyShotStyle(shots[0])
         const transitionMs = Math.min(Math.max(0.5, Number(opts.transition) || 2), 10) * 1000
         const flightMs = Math.max(600, Math.min(transitionMs, intervalMs * 0.55))
         setVeil(0, 0)
@@ -559,6 +684,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         setVeil(1, 0.38)
         later(() => {
           if (gen !== genRef.current) return
+          applyShotStyle(shots[0])
           jump(first)
           later(() => {
             if (gen !== genRef.current) return

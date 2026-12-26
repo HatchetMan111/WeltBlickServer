@@ -23,6 +23,11 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+try:
+    from PIL import Image, ImageStat
+except ImportError:  # optionale Bildanalyse (Regressionstests für Terrain/3D-Modell)
+    Image = ImageStat = None
+
 CHROME_ARGS = [
     "--use-angle=swiftshader",
     "--enable-unsafe-swiftshader",
@@ -451,6 +456,79 @@ def run_show_3d_checks(browser, base: str, shots: Path):
     ctx.close()
 
 
+def brightness_ok(path, minimum=15.0):
+    """Prüft, ob ein Screenshot nicht (fast) schwarz ist – Regressionsschutz für Terrain-Blankscreen."""
+    if Image is None:
+        return None
+    im = Image.open(path).convert("RGB")
+    return ImageStat.Stat(im).mean[0] >= minimum
+
+
+def run_model_and_terrain_checks(browser, base: str, shots: Path):
+    """3D-Modell-Nahansicht (Taj Mahal in Satellit-Show) + Terrain-Stabilität (Machu Picchu)."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    stats = {"vec": 0, "pbf": 0, "sat": 0}
+
+    def on_request(req):
+        url = req.url
+        if "tiles.openfreemap.org/planet/" in url:
+            stats["vec"] += 1
+            if ".pbf" in url:
+                stats["pbf"] += 1
+        elif "World_Imagery" in url:
+            stats["sat"] += 1
+
+    page.on("request", on_request)
+    places = page.request.get(base + "/api/places").json()
+    taj = next((p for p in places if p["slug"] == "taj-mahal"), None)
+    machu = next((p for p in places if p["slug"] == "machu-picchu"), None)
+    check("Modell: Taj Mahal im Katalog gefunden", taj is not None)
+
+    if taj:
+        page.goto(f"{base}/show/weltreise?place={taj['id']}&interval=30", wait_until="domcontentloaded")
+        page.wait_for_selector(".show-title", timeout=15000)
+        page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+        # Weitwinkel im Satellit, danach Wechsel auf die 3D-Karte mit dem Marmor-Modell
+        try:
+            page.wait_for_function("() => true", timeout=100)
+            deadline = time.time() + 20
+            while time.time() < deadline and stats["pbf"] == 0:
+                time.sleep(0.5)
+        except Exception:
+            pass
+        wait_settled(page, 1500)
+        check("Modell: OpenFreeMap-Vektorkacheln für Taj Mahal geladen", stats["pbf"] > 0, str(stats))
+        check("Modell: Titel bleibt Taj Mahal", page.locator(".show-title").inner_text() == "Taj Mahal", page.locator(".show-title").inner_text())
+        attrib = page.locator(".show-attrib").inner_text()
+        check("Modell: Attribution nennt 3D-Modell/OpenFreeMap", "OpenFreeMap" in attrib and "OpenStreetMap" in attrib, attrib[:140])
+        shot = shots / "show-model-taj.png"
+        page.screenshot(path=str(shot))
+        bright = brightness_ok(shot, 80.0)
+        if bright is not None:
+            check("Modell: helle 3D-Karte sichtbar (kein schwarzer Canvas)", bright)
+        check("Modell: keine JS-Fehler", len(errors) == 0, "; ".join(errors[:3]))
+
+    # Terrain-Regression: Machu Picchu darf im Orbit nicht schwarz werden (MapLibre-6-Fix)
+    if machu:
+        errors.clear()
+        page.goto(f"{base}/show/geschichte-entdecken?place={machu['id']}&interval=30", wait_until="domcontentloaded")
+        page.wait_for_selector(".show-title", timeout=15000)
+        page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+        time.sleep(11)
+        shot = shots / "show-machu-orbit.png"
+        page.screenshot(path=str(shot))
+        bright = brightness_ok(shot, 15.0)
+        if bright is not None:
+            check("Terrain: Machu-Picchu-Orbit bleibt sichtbar (kein schwarzer Canvas)", bright)
+        check("Terrain: Machu Picchu noch aktiv", page.locator(".show-title").inner_text() == "Machu Picchu", page.locator(".show-title").inner_text())
+        check("Terrain: keine JS-Fehler", len(errors) == 0, "; ".join(errors[:3]))
+    ctx.close()
+
+
 def cleanup_leftovers(page, base: str):
     """Entfernt übrig gebliebene UI-Test-Objekte aus früheren Läufen."""
     try:
@@ -537,10 +615,11 @@ def run_admin_checks(browser, base: str):
     check("Admin: Orte zur Show hinzugefügt", page.locator(".playlist-item").count() == 2)
     check("Admin: Perspektiven-Schalter vorhanden", page.locator("#show-perspectives").count() == 1)
     check("Admin: 3D-Gebäude-Schalter vorhanden", page.locator("#show-buildings").count() == 1)
-    check("Admin: 3D-Gebäude im Satellit-Stil deaktiviert", page.locator("#show-buildings").is_disabled())
+    check("Admin: 3D-Gebäude-Schalter im Satellit-Stil aktiv", not page.locator("#show-buildings").is_disabled())
+    check("Admin: 3D-Gebäude-Schalter ist standardmäßig an", page.locator("#show-buildings").get_attribute("aria-checked") == "true")
     page.get_by_role("button", name="3D-Karte", exact=True).click()
     wait_settled(page, 200)
-    check("Admin: Kartenstil 3D-Karte aktiviert Gebäude-Schalter", not page.locator("#show-buildings").is_disabled())
+    check("Admin: Kartenstil 3D-Karte wählbar", page.get_by_role("button", name="3D-Karte", exact=True).get_attribute("aria-pressed") == "true")
     page.get_by_role("button", name="30 s", exact=True).click()
     check("Admin: Intervall auf 30 s gesetzt", page.locator(".setting-value").first.inner_text().strip() == "30 s")
     page.locator(".editor-actions .btn-primary").click()
@@ -598,6 +677,8 @@ def main() -> int:
             run_show_checks(browser, base, shots)
             print("\n── Show-Seite: 3D-Karte ─────────────────────────────────")
             run_show_3d_checks(browser, base, shots)
+            print("\n── 3D-Modell & Terrain-Stabilität ───────────────────────")
+            run_model_and_terrain_checks(browser, base, shots)
             if not args.skip_admin:
                 print("\n── Admin-Abläufe ────────────────────────────────────────")
                 run_admin_checks(browser, base)

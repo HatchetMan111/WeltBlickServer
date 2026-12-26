@@ -296,7 +296,7 @@ export default function ShowEditor() {
               <p className="field-hint">
                 {form.style === '3d'
                   ? '3D-Karte: Straßen, Wasser, Grünflächen und extrudierte Gebäude aus OpenStreetMap – wirkt wie ein Stadtmodell und lässt sich von allen Seiten umkreisen.'
-                  : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen.'}
+                  : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen. Bauwerke mit 3D-Modell (z. B. Taj Mahal, Eiffelturm) wechseln in der Detailansicht auf die 3D-Karte.'}
               </p>
             </div>
             <Toggle
@@ -307,20 +307,17 @@ export default function ShowEditor() {
               id="show-terrain"
             />
             <Toggle
-              label="3D-Gebäude (OpenStreetMap)"
-              hint={form.style === '3d'
-                ? 'Extrudierte Häuser und Hochhäuser aus OpenStreetMap – macht Städte und Bauwerke von allen Seiten plastisch.'
-                : 'Nur im Kartenstil „3D-Karte“ verfügbar – dort werden die Häuser plastisch extrudiert.'}
+              label="3D-Gebäude & 3D-Modelle (OpenStreetMap)"
+              hint="Extrudierte Häuser und Bauwerke aus OpenStreetMap – für den Kartenstil „3D-Karte“ und die 3D-Nahansicht von Bauwerken (Taj Mahal, Eiffelturm, Kolosseum …)."
               checked={form.buildings}
               onChange={(v) => setField('buildings', v)}
-              disabled={form.style !== '3d'}
               id="show-buildings"
             />
             <Toggle
               label="Ortsnamen auf der Karte"
               hint={form.style === '3d'
                 ? 'Zeigt Orts-, Stadt- und Gewässernamen auf der 3D-Karte.'
-                : 'Blendet Kartenbeschriftungen über das Satellitenbild.'}
+                : 'Blendet Kartenbeschriftungen über das Satellitenbild (und im 3D-Modell).'}
               checked={form.labels}
               onChange={(v) => setField('labels', v)}
               id="show-labels"

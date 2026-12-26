@@ -6,7 +6,9 @@
 ruhige Satellitenflüge oder als plastische **3D-Karte** mit 3D-Terrain, 360°-Rundumblick und weichem
 Wechsel angezeigt – endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus
 **mehreren Perspektiven** gezeigt (Weitwinkel → 360°-Rundumblick → Detail), damit man Landschaft
-und Bauwerk von allen Seiten gut erkennt. Die Orte stellst du aus einem kuratierten Katalog zusammen
+und Bauwerk von allen Seiten gut erkennt. Bauwerke mit 3D-Modell (Taj Mahal, Eiffelturm, Kolosseum,
+Angkor Wat …) wechseln für die Nahansicht automatisch auf die 3D-Karte und werden dort als
+plastisches Architekturmodell umkreist. Die Orte stellst du aus einem kuratierten Katalog zusammen
 oder fügst eigene per Google-Maps-Link, Suche oder Koordinaten hinzu. Pro Show legst du fest,
 **wie oft gewechselt wird** (5–600 Sekunden, Standard 45 s), ob Satellit oder 3D-Karte, wie der
 Übergang aussieht und wie sich die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
@@ -67,7 +69,12 @@ Nach der Installation:
   - **Kartenstil:** **Satellit** (echte Luftaufnahmen von Esri + 3D-Terrain) oder **3D-Karte**
     (Vektorkarte von OpenFreeMap mit plastisch extrudierten Gebäuden, Straßen, Flüssen, Parks und
     Ortsnamen – wirkt wie ein Stadtmodell)
-  - **3D-Gebäude (OpenStreetMap):** extrudierte Häuser und Hochhäuser im Kartenstil „3D-Karte“
+  - **3D-Gebäude & 3D-Modelle (OpenStreetMap):** extrudierte Häuser und Bauwerke im Kartenstil
+    „3D-Karte“ sowie als **3D-Modell-Nahansicht** in Satellit-Shows: Taj Mahal, Eiffelturm,
+    Sagrada Família, Kolosseum, Angkor Wat, Pyramiden von Gizeh, Schloss Neuschwanstein,
+    Kölner Dom, Brandenburger Tor, Big Ben, Tower Bridge, Sydney Opera, Burj Khalifa,
+    Freiheitsstatue, Akropolis, Verbotene Stadt, Teotihuacán, Chichén Itzá und alle Städte
+    (Marmor-/Elfenbein-Palette, 360°-Modellorbit)
   - **Wechsel-Effekt:** Überblenden (kurz dunkel) oder Flug (Kamera fliegt sichtbar)
   - **Übergangsdauer** 0,5–10 s
   - **Kamerabewegung:** Orbit, Sanfter Zoom oder Ruhig
@@ -92,6 +99,13 @@ Satellitenbilds eine helle Vektorkarte mit echten, aus OpenStreetMap-Daten extru
 Hochhäuser, Straßen, Flüsse, Parks und Ortsnamen. Die Kamera umkreist die Stadt im 360°-Orbit,
 Zoom und Neigung sind auf das Vektormaterial abgestimmt. Für Natur- und Wahrzeichen-Orte bleibt
 der Satellit mit 3D-Terrain die detailreichste Wahl – beides lässt sich pro Show umschalten.
+
+**3D-Modell-Nahansicht in Satellit-Shows:** Orten mit hinterlegtem 3D-Modell (z. B. Taj Mahal,
+Eiffelturm, Kolosseum, Angkor Wat, Pyramiden, Städte) zeigt WeltBlick nach dem Satelliten-
+Weitwinkel automatisch die 3D-Karte: Das extrudierte Bauwerk erscheint in Marmor-/Elfenbein-
+Optik (bzw. in den OpenStreetMap-Farben) und wird im 360°-Orbit von allen Seiten umkreist,
+gefolgt von einer ruhigen Nahansicht. Der Schalter „3D-Gebäude & 3D-Modelle“ steuert das
+global; bei „Ruhig“ oder kurzem Intervall erscheint direkt die 3D-Modellansicht.
 
 ### Bildschirm-Modus / „Stream“
 
@@ -178,9 +192,10 @@ WeltBlick-Proxmox/
 │   ├── db.py                     # Schema, Seeding, Helfer
 │   ├── catalog.py                # 89 kuratierte Orte, Kategorien, Beispiel-Shows
 │   └── geocode.py                # Google-Maps-Link-Parser + Nominatim-Suche (Cache)
-├── app/frontend/                 # React 19 + Vite 8 + MapLibre GL JS 5
+├── app/frontend/                 # React 19 + Vite 8 + MapLibre GL JS 6
 │   ├── src/pages/                # Dashboard, Orte, Shows, Show-Editor, Show (Vollbild)
 │   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, 360°-Orbit
+│   ├── src/show/models.js        # 3D-Modell-Presets (Taj Mahal, Eiffelturm, Kolosseum, Städte …)
 │   └── public/                   # Manifest, Service Worker, Icons
 ├── harness/                      # Tests: test_api.py, ui_check.py, run.sh, verify_catalog.py
 ├── docs/                         # Vorschaubilder
@@ -190,8 +205,9 @@ WeltBlick-Proxmox/
 - **Backend:** FastAPI (Python 3), SQLite (WAL), `httpx` für Nominatim/Google-Shortlink-Auflösung.
   Endpunkte u. a. `/health`, `/api/places`, `/api/places/from-url`, `/api/geocode`, `/api/shows`,
   `/api/show/<slug>`.
-- **Frontend:** React 19, React Router, Vite 8, MapLibre GL JS 5. Keine UI-Bibliothek, kein
-  Tracking, keine externen Fonts.
+- **Frontend:** React 19, React Router, Vite 8, MapLibre GL JS 6 (ESM; Worker wird über
+  `setWorkerUrl` aus dem Vite-Build geladen). Keine UI-Bibliothek, kein Tracking, keine externen
+  Fonts.
 - **Karten:** Satellit © Esri, Maxar, Earthstar Geographics; Labels © Esri; 3D-Karte:
   OpenFreeMap / OpenMapTiles © OpenStreetMap-Mitwirkende (Gebäude mit `render_height` und
   `render_min_height` als `fill-extrusion`); Höhe: AWS Terrain Tiles / Mapzen (Terrarium).
@@ -231,9 +247,12 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Touch-Ziele ≥ 40 px, Fokus sichtbar), PWA-Bausteine, Service Worker + Offline-Test über
   `localhost`, Show-Seite (MapLibre-Canvas, Satellit + Terrain + Labels-Toggle, Auto-Wechsel,
   Pause/Weiter, Pfeiltasten, Overlay-Toggle, Vollbild-Button), 3D-Karte (Vektor-Kacheln,
-  Ortsnamen-Font, Attribution, keine Satellitenkacheln) sowie Admin-Abläufe (Ort
-  anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen, Kartenstil
-  Satellit/3D-Karte, 3D-Gebäude-Schalter, Intervall setzen, speichern, öffentliche Show, löschen).
+  Ortsnamen-Font, Attribution, keine Satellitenkacheln), **3D-Modell-Nahansicht** (Taj Mahal in
+  `weltreise`: Wechsel von Satellit auf OpenFreeMap-Vektorkacheln, helle 3D-Karte sichtbar),
+  **Terrain-Regression** (Machu-Picchu-Orbit bleibt sichtbar, kein schwarzer Canvas) sowie
+  Admin-Abläufe (Ort anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen,
+  Kartenstil Satellit/3D-Karte, 3D-Gebäude-Schalter, Intervall setzen, speichern, öffentliche
+  Show, löschen). **Aktueller Stand: 262/262 Checks grün** (lokal und live).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -305,6 +324,15 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   (Lizenz/ToS); Standard ist Esri World Imagery. Eigene Kachel-URLs sind änderbar (siehe Technik).
 - **PWA/Offline/Wake Lock im LAN:** siehe „Offline-Verhalten & PWA“ – volle Funktion nur mit
   HTTPS/localhost.
+- **MapLibre-6-Upgrade (v1.3.0):** MapLibre GL JS 5.24 hatte mit aktivem 3D-Terrain in hohen
+  Gebirgslagen (Machu Picchu, Matterhorn, Everest) beim Kamera-Orbit den Canvas schwarz werden
+  lassen; MapLibre 6.23.1 behebt das. MapLibre 6 ist ESM-only und lädt seinen Worker separat –
+  `ShowStage.jsx` setzt per `setWorkerUrl` die von Vite emittierte Worker-Datei ein
+  (`maplibre-gl-worker-*.mjs`), sonst schlagen Vektorkacheln fehl.
+- **3D-Modelle:** Die 3D-Nahansichten sind OpenStreetMap-Massivmodelle (Dächer, Kuppelstufen,
+  Türme als Extrusionen), keine Fotogrammetrie; Details wie Ornamente fehlen. Die Presets in
+  `app/frontend/src/show/models.js` wählen Zoom/Neigung/Blickwinkel je Bauwerk; Städte erhalten
+  ein eigenes Stadtmodell-Preset. Ohne 3D-Gebäude-Schalter bleibt es beim Satellit-Luftbild.
 - **Kein Login:** Wer die URL erreicht, kann Orte und Shows bearbeiten. Nur im LAN betreiben.
 - **Unprivileged LXC:** Funktioniert ohne GPU/PCI, `nesting=1,keyctl=1` sind gesetzt. Der
   Container braucht keine Kernel-Module.

@@ -21,7 +21,7 @@ import db
 import geocode
 from catalog import CATEGORIES, CATEGORY_KEYS
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 BASE_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = Path(os.environ.get("WELTBLICK_DIST", str(BASE_DIR / "app" / "frontend" / "dist")))
 
