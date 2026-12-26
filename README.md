@@ -309,7 +309,7 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   sichtbar, kein schwarzer Canvas) sowie Admin-Abläufe (Ort anlegen/bearbeiten/löschen,
   Google-Link-Import, Show anlegen, Orte wählen, Kartenstil Satellit/3D-Karte, 3D-Gebäude-Schalter,
   Intervall setzen, speichern, öffentliche Show, löschen). **Aktueller Stand: 268/268 Checks grün**
-  (lokal; live nach Update siehe unten).
+  (lokal und live).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -381,6 +381,22 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   der Live-Instanz neu aufgenommen: `preview.png`, `preview-mobile.png`, `preview-show.webp`
   (Machu Picchu im Satellit-Orbit), `preview-3d.webp` (Manhattan in der 3D-Karte),
   `preview-model.webp` (Taj Mahal als 3D-Modell).
+- **v1.4.0 (26.12.2026, Commit `03259ab`):** Kuratierte 3D-Modelle auf eigener Three.js-Bühne
+  (`ModelStage.jsx`): Taj Mahal prozedural aus dem MIT-Projekt Open Taj Mahal 3D (Kuppel, Minarette,
+  Garten, Moschee, Fluss) sowie acht frei lizenzierte GLB-Modelle von Poly Pizza (CC BY 3.0/CC0) für
+  Eiffelturm, Kolosseum, Parthenon/Akropolis, Chichén Itzá, Freiheitsstatue, Big Ben, Golden Gate
+  Bridge und Christusstatue (Rio-Diorama mit Zoom auf die Statue). Ablauf: Karten-Weitwinkel →
+  Modell-Orbit (~8°/s) → Detail-Nahansicht; bei kurzem Intervall oder „Ruhig“ direkt die
+  Heldenansicht; OSM-3D-Karte bleibt Fallback für die übrigen Bauwerke. Attribution wechselt
+  ansichtsabhängig, Credits in `public/models/CREDITS.md`, Modelle im Service-Worker-Cache,
+  Software-WebGL-Schonprofil. Lokal: pytest **15/15**, Mock-Harness **63/63**, Playwright
+  **268/268**. **Live-Update auf CT 124** (`10.120.1.65:8797`) per lokalem Mirror
+  (`REPO_URL=http://10.120.1.11:8099/…`, `--update --id 124 --non-interactive`) → **Exit 0**,
+  Health `{"status":"ok","app":"weltblick","version":"1.4.0"}`, 10 Shows/89 Orte,
+  `/models/eiffel-tower.glb` = `200 model/gltf-binary`, Frontend-Build in 5 s; UI-Check live per
+  SSH-Tunnel → **268/268 grün** (inkl. Taj-Bühne, Eiffelturm-GLB, Machu-Picchu-Terrain, PWA/Offline,
+  Admin). Vorschaubilder: `preview-model.webp` (Taj 3D), `preview-eiffel.webp`,
+  `preview-christus.webp` neu; `preview.png`/`preview-mobile.png` von der Live-Instanz.
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
   (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
