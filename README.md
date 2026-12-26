@@ -3,12 +3,12 @@
 ![Vorschaubild der WeltBlick-Web-UI](docs/preview.png)
 
 **WeltBlick** verwandelt jeden Bildschirm in ein Fenster zur Welt: Ausgewählte Orte werden als
-ruhige Satellitenflüge oder als plastische **3D-Karte** mit 3D-Terrain, 360°-Rundumblick und weichem
+ruhige Satellitenflüge oder als plastische **3D-Karte** mit 3D-Terrain, ruhigem Rundumblick und weichem
 Wechsel angezeigt – endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus
-**mehreren Perspektiven** gezeigt (Weitwinkel → 360°-Rundumblick → Detail), damit man Landschaft
+**mehreren Perspektiven** gezeigt (Weitwinkel → ruhiger Rundumblick → Detail), damit man Landschaft
 und Bauwerk von allen Seiten gut erkennt. Bauwerke mit 3D-Modell (Taj Mahal, Eiffelturm, Kolosseum,
 Angkor Wat …) wechseln für die Nahansicht automatisch auf die 3D-Karte und werden dort als
-plastisches Architekturmodell umkreist. Die Orte stellst du aus einem kuratierten Katalog zusammen
+plastisches Architekturmodell langsam umkreist. Die Orte stellst du aus einem kuratierten Katalog zusammen
 oder fügst eigene per Google-Maps-Link, Suche oder Koordinaten hinzu. Pro Show legst du fest,
 **wie oft gewechselt wird** (5–600 Sekunden, Standard 45 s), ob Satellit oder 3D-Karte, wie der
 Übergang aussieht und wie sich die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
@@ -63,9 +63,9 @@ Nach der Installation:
   Wasserwelten, Der ganze Planet) und beliebig viele eigene Playlists; pro Show einstellbar:
   - **Wechsel-Intervall** 5–600 s (Schieberegler + Schnellwahl 15/30/45/60/90/120 s;
     Standard 45 s bei „Weltreise“, 40 s bei „Naturwunder“)
-  - **Mehrere Perspektiven pro Ort:** Weitwinkel (Kontext) → **360°-Rundumblick** (alle Seiten
-    in 3D) → Detail (nah); ab 28 s voller 360°-Kreis, darunter 180°, unter 14 s oder bei „Ruhig“
-    nur eine Perspektive
+  - **Mehrere Perspektiven pro Ort:** Weitwinkel (Kontext) → **ruhiger Rundumblick** (alle Seiten
+    in 3D) → Detail (nah); Drehgeschwindigkeit ca. 8°/s (bei 45 s rund 200°, bei 60 s 270°, ab 80 s
+    voller 360°-Kreis), unter 14 s oder bei „Ruhig“ nur eine Perspektive
   - **Kartenstil:** **Satellit** (echte Luftaufnahmen von Esri + 3D-Terrain) oder **3D-Karte**
     (Vektorkarte von OpenFreeMap mit plastisch extrudierten Gebäuden, Straßen, Flüssen, Parks und
     Ortsnamen – wirkt wie ein Stadtmodell)
@@ -74,7 +74,7 @@ Nach der Installation:
     Sagrada Família, Kolosseum, Angkor Wat, Pyramiden von Gizeh, Schloss Neuschwanstein,
     Kölner Dom, Brandenburger Tor, Big Ben, Tower Bridge, Sydney Opera, Burj Khalifa,
     Freiheitsstatue, Akropolis, Verbotene Stadt, Teotihuacán, Chichén Itzá und alle Städte
-    (Marmor-/Elfenbein-Palette, 360°-Modellorbit)
+    (Marmor-/Elfenbein-Palette, ruhiger Modell-Orbit)
   - **Wechsel-Effekt:** Überblenden (kurz dunkel) oder Flug (Kamera fliegt sichtbar)
   - **Übergangsdauer** 0,5–10 s
   - **Kamerabewegung:** Orbit, Sanfter Zoom oder Ruhig
@@ -82,7 +82,7 @@ Nach der Installation:
   - **3D-Terrain**, Karten-Labels, Titel/Beschreibung (Overlay), Ortszeit
   - Reihenfolge der Orte (hoch/runter), Duplizieren, Löschen
 - **Show-Seite (Vollbild/Stream):** Satellit oder 3D-Karte + 3D-Terrain über MapLibre, langsame
-  Kamera mit mehreren Blickwinkeln pro Ort (inkl. 360°-Orbit), großer Titel + lesbare Beschreibung,
+  Kamera mit mehreren Blickwinkeln pro Ort (ruhiger Rundumblick, ca. 8°/s), großer Titel + lesbare Beschreibung,
   Fortschrittsbalken, Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm bleibt wach,
   wo der Browser es erlaubt).
 - **Live-Änderungen:** Die Show-Seite pollt alle 8 s; Intervall-, Orts- und Design-Änderungen
@@ -98,14 +98,14 @@ Nach der Installation:
 
 Im Kartenstil **3D-Karte** (Beispiel-Show: `staedte-der-welt`) zeigt WeltBlick statt des
 Satellitenbilds eine helle Vektorkarte mit echten, aus OpenStreetMap-Daten extrudierten Gebäuden:
-Hochhäuser, Straßen, Flüsse, Parks und Ortsnamen. Die Kamera umkreist die Stadt im 360°-Orbit,
+Hochhäuser, Straßen, Flüsse, Parks und Ortsnamen. Die Kamera umkreist die Stadt im ruhigen Rundumblick,
 Zoom und Neigung sind auf das Vektormaterial abgestimmt. Für Natur- und Wahrzeichen-Orte bleibt
 der Satellit mit 3D-Terrain die detailreichste Wahl – beides lässt sich pro Show umschalten.
 
 **3D-Modell-Nahansicht in Satellit-Shows:** Orten mit hinterlegtem 3D-Modell (z. B. Taj Mahal,
 Eiffelturm, Kolosseum, Angkor Wat, Pyramiden, Städte) zeigt WeltBlick nach dem Satelliten-
 Weitwinkel automatisch die 3D-Karte: Das extrudierte Bauwerk erscheint in Marmor-/Elfenbein-
-Optik (bzw. in den OpenStreetMap-Farben) und wird im 360°-Orbit von allen Seiten umkreist,
+Optik (bzw. in den OpenStreetMap-Farben) und wird im ruhigen Rundumblick von allen Seiten umkreist,
 gefolgt von einer ruhigen Nahansicht. Der Schalter „3D-Gebäude & 3D-Modelle“ steuert das
 global; bei „Ruhig“ oder kurzem Intervall erscheint direkt die 3D-Modellansicht.
 
@@ -196,7 +196,7 @@ WeltBlick-Proxmox/
 │   └── geocode.py                # Google-Maps-Link-Parser + Nominatim-Suche (Cache)
 ├── app/frontend/                 # React 19 + Vite 8 + MapLibre GL JS 6
 │   ├── src/pages/                # Dashboard, Orte, Shows, Show-Editor, Show (Vollbild)
-│   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, 360°-Orbit
+│   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, ruhiger Rundumblick
 │   ├── src/show/models.js        # 3D-Modell-Presets (Taj Mahal, Eiffelturm, Kolosseum, Städte …)
 │   └── public/                   # Manifest, Service Worker, Icons
 ├── harness/                      # Tests: test_api.py, ui_check.py, run.sh, verify_catalog.py
@@ -309,10 +309,13 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Städte …) mit Marmor-/Elfenbein-Palette; Satellit-Shows wechseln für die Detailansicht
   automatisch auf die 3D-Karte. Lokal getestet: pytest **15/15**, Mock-Harness **63/63**,
   Playwright **262/262** (inkl. Taj-Modellwechsel und Machu-Picchu-Terrain-Regression).
-  Vorschau: `docs/preview-model.webp` (Taj Mahal als 3D-Modell). **Live-Update auf CT 124
-  steht noch aus** – ProxSmartHome (10.120.1.11) war am 26.12.2026 nicht erreichbar
-  (kein Route/Ping; CT 10.120.1.137 ebenfalls offline); Update wird nachgeholt, sobald der
-  Host wieder online ist.
+  Vorschau: `docs/preview-model.webp` (Taj Mahal als 3D-Modell).
+- **v1.3.1 (26.12.2026):** Drehtempo deutlich reduziert: Der Rundumblick läuft jetzt mit ca.
+  **8°/s** (bei 45 s rund 200°, bei 60 s 270°, ab 80 s 360°) statt zuvor über 20°/s; im
+  ‎3D-Modell-Orbit ebenso. Der Übergang zum Detail schwenkt nicht mehr zurück, sondern führt
+  die Drehung sanft weiter (+8° im Übergang, +18° im Detail). Neue Gewichtung: Orbit bekommt
+  ~66–68 % der Zeit, Weitwinkel und Detail bleiben kurz. Lokal: pytest 15/15, Harness 63/63,
+  Playwright 262/262.
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
   (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 

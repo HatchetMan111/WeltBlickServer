@@ -62,6 +62,14 @@ function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
+/**
+ * Ruhiger Rundumblick: ca. 8°/s – bei 45 s rund 200°, bei 60 s 270°, ab 80 s der volle Kreis.
+ * (Vorher 360° in ~17 s = über 20°/s; das wirkte beim Zuschauen schwindelerregend.)
+ */
+function orbitSweep(intervalSec) {
+  return Math.round(Math.min(360, Math.max(90, intervalSec * 4.5)))
+}
+
 function singleShot(motion, zoom, pitch, bearing, styleKey) {
   if (motion === 'still') {
     return [{ style: styleKey, start: { zoom, pitch, bearing }, end: { zoom, pitch, bearing } }]
@@ -83,7 +91,7 @@ function singleShot(motion, zoom, pitch, bearing, styleKey) {
 /** Komplette 3D-Karten-Sequenz um ein Bauwerksmodell (Weitwinkel → 360°-Orbit → Detail) */
 function modelShots(model, motion, intervalSec) {
   const zoomBoost = motion === 'zoom' ? 0.22 : 0
-  const orbitAmount = intervalSec >= 28 ? 360 : 180
+  const orbitAmount = orbitSweep(intervalSec)
   const wide = {
     style: '3d',
     start: { zoom: clampZoom(model.zoom - 0.85), pitch: clampPitch(Math.max(22, model.pitch - 24)), bearing: model.bearing - 34 },
@@ -96,10 +104,11 @@ function modelShots(model, motion, intervalSec) {
     orbit: orbitAmount,
   }
   if (intervalSec < 28) return [wide, orbit]
+  const closeStart = orbit.end.bearing + 8
   const close = {
     style: '3d',
-    start: { zoom: clampZoom(model.zoom + 0.26), pitch: clampPitch(model.pitch + 5), bearing: model.bearing - 55 },
-    end: { zoom: clampZoom(model.zoom + 0.42 + zoomBoost), pitch: clampPitch(model.pitch + 5), bearing: model.bearing - 35 },
+    start: { zoom: clampZoom(model.zoom + 0.26), pitch: clampPitch(model.pitch + 5), bearing: closeStart },
+    end: { zoom: clampZoom(model.zoom + 0.42 + zoomBoost), pitch: clampPitch(model.pitch + 5), bearing: closeStart + 18 },
   }
   return [wide, orbit, close]
 }
@@ -113,7 +122,7 @@ function satelliteModelShots(model, place, motion, intervalSec) {
   const rawPitch = clampPitch(Number(place.pitch ?? 55))
   const rawBearing = Number(place.bearing) || 0
   const zoomBoost = motion === 'zoom' ? 0.22 : 0
-  const orbitAmount = intervalSec >= 28 ? 360 : 180
+  const orbitAmount = orbitSweep(intervalSec)
   const wide = {
     style: 'satellite',
     start: { zoom: clampZoom(rawZoom - 1.15), pitch: clampPitch(Math.max(22, rawPitch - 26)), bearing: rawBearing - 32 },
@@ -126,10 +135,11 @@ function satelliteModelShots(model, place, motion, intervalSec) {
     orbit: orbitAmount,
   }
   if (intervalSec < 28) return [wide, modelOrbit]
+  const modelCloseStart = modelOrbit.end.bearing + 8
   const modelClose = {
     style: '3d',
-    start: { zoom: clampZoom(model.zoom + 0.24), pitch: clampPitch(model.pitch + 4), bearing: model.bearing - 55 },
-    end: { zoom: clampZoom(model.zoom + 0.40 + zoomBoost), pitch: clampPitch(model.pitch + 4), bearing: model.bearing - 35 },
+    start: { zoom: clampZoom(model.zoom + 0.24), pitch: clampPitch(model.pitch + 4), bearing: modelCloseStart },
+    end: { zoom: clampZoom(model.zoom + 0.40 + zoomBoost), pitch: clampPitch(model.pitch + 4), bearing: modelCloseStart + 18 },
   }
   return [wide, modelOrbit, modelClose]
 }
@@ -163,7 +173,7 @@ function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildin
       start: { zoom: clampZoom(zoom - 1.15), pitch: clampPitch(Math.max(22, rawPitch - 26)), bearing: rawBearing - 32 },
       end: { zoom: clampZoom(zoom - 0.72 + zoomBoost), pitch: clampPitch(Math.max(24, rawPitch - 20)), bearing: rawBearing - 16 },
     }
-    const orbitAmount = intervalSec >= 28 ? 360 : 180
+    const orbitAmount = orbitSweep(intervalSec)
     const orbit = {
       style: '3d',
       start: { zoom: clampZoom(zoom - 0.18), pitch: rawPitch, bearing: rawBearing - 12 },
@@ -171,10 +181,11 @@ function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildin
       orbit: orbitAmount,
     }
     if (intervalSec < 28) return [wide, orbit]
+    const closeStart = orbit.end.bearing + 8
     const close = {
       style: '3d',
-      start: { zoom: clampZoom(zoom + 0.35), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 68 },
-      end: { zoom: clampZoom(zoom + 0.6 + zoomBoost), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 48 },
+      start: { zoom: clampZoom(zoom + 0.35), pitch: clampPitch(rawPitch + 8), bearing: closeStart },
+      end: { zoom: clampZoom(zoom + 0.6 + zoomBoost), pitch: clampPitch(rawPitch + 8), bearing: closeStart + 18 },
     }
     return [wide, orbit, close]
   }
@@ -187,7 +198,7 @@ function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildin
     start: { zoom: clampZoom(zoom - 1.15), pitch: clampPitch(Math.max(22, rawPitch - 26)), bearing: rawBearing - 32 },
     end: { zoom: clampZoom(zoom - 0.72 + zoomBoost), pitch: clampPitch(Math.max(24, rawPitch - 20)), bearing: rawBearing - 16 },
   }
-  const orbitAmount = intervalSec >= 28 ? 360 : 180
+  const orbitAmount = orbitSweep(intervalSec)
   const orbit = {
     style: 'satellite',
     start: { zoom: clampZoom(zoom - 0.18), pitch: rawPitch, bearing: rawBearing - 12 },
@@ -195,10 +206,11 @@ function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildin
     orbit: orbitAmount,
   }
   if (intervalSec < 28) return [wide, orbit]
+  const closeStart = orbit.end.bearing + 8
   const close = {
     style: 'satellite',
-    start: { zoom: clampZoom(zoom + 0.65), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 68 },
-    end: { zoom: clampZoom(zoom + 1.0 + zoomBoost), pitch: clampPitch(rawPitch + 8), bearing: rawBearing - 48 },
+    start: { zoom: clampZoom(zoom + 0.65), pitch: clampPitch(rawPitch + 8), bearing: closeStart },
+    end: { zoom: clampZoom(zoom + 1.0 + zoomBoost), pitch: clampPitch(rawPitch + 8), bearing: closeStart + 18 },
   }
   return [wide, orbit, close]
 }
@@ -586,9 +598,10 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         const transMs = Math.round(Math.min(3600, Math.max(1800, total * 0.1)))
         const driftAvailable = Math.max(1800, total - (count - 1) * transMs)
         const has3d = shots.some((shot) => shot.style === '3d')
+        // Ruhiger Takt: Orbit bekommt den größten Anteil, Weitwinkel & Detail bleiben kurz
         const weights = count === 2
-          ? (shots[0].style === 'satellite' ? [0.28, 0.72] : [0.32, 0.68])
-          : (has3d ? [0.20, 0.48, 0.32] : [0.22, 0.48, 0.30])
+          ? (shots[0].style === 'satellite' ? [0.20, 0.80] : [0.24, 0.76])
+          : (has3d ? [0.14, 0.68, 0.18] : [0.16, 0.66, 0.18])
         const driftDurations = []
         let used = 0
         weights.forEach((w, i) => {
@@ -606,7 +619,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
           const dur = driftDurations[idx]
           if (shot.orbit) {
             // Orbit in Segmenten (≤ 40°), damit MapLibre nicht auf den kürzesten Weg abkürzt
-            const segments = Math.max(4, Math.ceil(Math.abs(shot.orbit) / 40))
+            const segments = Math.max(4, Math.ceil(Math.abs(shot.orbit) / 30))
             const segMs = Math.max(180, Math.round(dur / segments))
             const runSeg = (k) => {
               if (gen !== genRef.current || k >= segments) return

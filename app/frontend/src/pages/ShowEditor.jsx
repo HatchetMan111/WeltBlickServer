@@ -16,7 +16,7 @@ const EFFECT_OPTIONS = [
 ]
 
 const STYLE_OPTIONS = [
-  { value: 'satellite', label: 'Satellit', hint: 'Echte Luftaufnahmen mit 3D-Terrain und 360°-Rundumblick.' },
+  { value: 'satellite', label: 'Satellit', hint: 'Echte Luftaufnahmen mit 3D-Terrain und ruhigem Rundumblick.' },
   { value: '3d', label: '3D-Karte', hint: 'Vektor-Karte mit plastischen 3D-Gebäuden, Straßen und Ortsnamen.' },
 ]
 
@@ -273,7 +273,7 @@ export default function ShowEditor() {
 
             <Toggle
               label="Mehrere Perspektiven pro Ort"
-              hint="Weitwinkel → 360°-Rundumblick → Detail: Die Kamera umkreist den Ort und zeigt alle Seiten. Bei „Ruhig“ bleibt die Kamera stehen."
+              hint="Weitwinkel → ruhiger Rundumblick (ca. 200° bei 45 s, 360° ab 80 s) → Detail: Die Kamera umkreist den Ort langsam und zeigt alle Seiten. Bei „Ruhig“ bleibt die Kamera stehen."
               checked={form.perspectives}
               onChange={(v) => setField('perspectives', v)}
               id="show-perspectives"
