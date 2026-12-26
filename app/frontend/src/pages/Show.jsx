@@ -5,6 +5,7 @@ import Icon from '../icons.jsx'
 import { Spinner } from '../ui.jsx'
 import { BrandMark } from './Layout.jsx'
 import ShowStage from '../show/ShowStage.jsx'
+import { modelAsset } from '../show/models.js'
 
 function shuffleArray(list) {
   const arr = [...list]
@@ -55,6 +56,7 @@ export default function Show() {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [overlayAllowed, setOverlayAllowed] = useState(true)
   const [stageReady, setStageReady] = useState(false)
+  const [activeView, setActiveView] = useState('map')
   const [now, setNow] = useState(() => new Date())
 
   const stageRef = useRef(null)
@@ -247,6 +249,7 @@ export default function Show() {
   }, [currentId])
 
   const handleStageReady = useCallback((value) => setStageReady(Boolean(value)), [])
+  const handleViewChange = useCallback((view) => setActiveView(view === 'model' ? 'model' : 'map'), [])
 
   // ── Vollbild, Wake Lock, Tastatur, UI-Einblendung ──────────────────────────
   const toggleFullscreen = useCallback(() => {
@@ -382,7 +385,7 @@ export default function Show() {
     >
       {hasPlaces ? (
         <>
-          <ShowStage ref={stageRef} show={show} initialPlace={currentPlace} onReady={handleStageReady} />
+          <ShowStage ref={stageRef} show={show} initialPlace={currentPlace} onReady={handleStageReady} onView={handleViewChange} />
           <div className="show-vignette" aria-hidden="true" />
 
           <header className="show-top">
@@ -414,9 +417,11 @@ export default function Show() {
           )}
 
           <div className="show-attrib" aria-hidden="true">
-            {show?.style === '3d'
-              ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
-              : 'Satellit © Esri, Maxar, Earthstar Geographics · 3D-Modell © OpenFreeMap/OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'}
+            {activeView === 'model' && show?.buildings !== false && modelAsset(currentPlace)
+              ? `3D-Modell: ${modelAsset(currentPlace).credit}`
+              : show?.style === '3d'
+                ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
+                : 'Satellit © Esri, Maxar, Earthstar Geographics · 3D-Modell © OpenFreeMap/OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'}
           </div>
 
           <div className={`show-controls ${uiVisible ? 'is-visible' : ''}`} role="group" aria-label="Show-Steuerung">

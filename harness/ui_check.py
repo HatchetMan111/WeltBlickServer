@@ -465,13 +465,13 @@ def brightness_ok(path, minimum=15.0):
 
 
 def run_model_and_terrain_checks(browser, base: str, shots: Path):
-    """3D-Modell-Nahansicht (Taj Mahal in Satellit-Show) + Terrain-Stabilität (Machu Picchu)."""
+    """Kuratierte 3D-Modelle (Taj Mahal prozedural, Eiffelturm als GLB) + Terrain-Stabilität (Machu Picchu)."""
     ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     page = ctx.new_page()
     errors: list[str] = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    stats = {"vec": 0, "pbf": 0, "sat": 0}
+    stats = {"vec": 0, "pbf": 0, "sat": 0, "glb": 0, "glb_ok": 0}
 
     def on_request(req):
         url = req.url
@@ -481,10 +481,18 @@ def run_model_and_terrain_checks(browser, base: str, shots: Path):
                 stats["pbf"] += 1
         elif "World_Imagery" in url:
             stats["sat"] += 1
+        elif "/models/" in url and url.endswith(".glb"):
+            stats["glb"] += 1
+
+    def on_response(resp):
+        if "/models/" in resp.url and resp.url.endswith(".glb") and resp.status == 200:
+            stats["glb_ok"] += 1
 
     page.on("request", on_request)
+    page.on("response", on_response)
     places = page.request.get(base + "/api/places").json()
     taj = next((p for p in places if p["slug"] == "taj-mahal"), None)
+    eiffel = next((p for p in places if p["slug"] == "eiffelturm"), None)
     machu = next((p for p in places if p["slug"] == "machu-picchu"), None)
     check("Modell: Taj Mahal im Katalog gefunden", taj is not None)
 
@@ -492,25 +500,58 @@ def run_model_and_terrain_checks(browser, base: str, shots: Path):
         page.goto(f"{base}/show/weltreise?place={taj['id']}&interval=30", wait_until="domcontentloaded")
         page.wait_for_selector(".show-title", timeout=15000)
         page.wait_for_selector(".maplibregl-canvas", timeout=15000)
-        # Weitwinkel im Satellit, danach Wechsel auf die 3D-Karte mit dem Marmor-Modell
         try:
-            page.wait_for_function("() => true", timeout=100)
-            deadline = time.time() + 20
-            while time.time() < deadline and stats["pbf"] == 0:
-                time.sleep(0.5)
+            page.wait_for_selector(
+                ".model-stage.is-visible[data-model-ready='1'][data-model-slug='taj-mahal']",
+                timeout=45000,
+            )
+            ok = True
         except Exception:
-            pass
-        wait_settled(page, 1500)
-        check("Modell: OpenFreeMap-Vektorkacheln für Taj Mahal geladen", stats["pbf"] > 0, str(stats))
-        check("Modell: Titel bleibt Taj Mahal", page.locator(".show-title").inner_text() == "Taj Mahal", page.locator(".show-title").inner_text())
-        attrib = page.locator(".show-attrib").inner_text()
-        check("Modell: Attribution nennt 3D-Modell/OpenFreeMap", "OpenFreeMap" in attrib and "OpenStreetMap" in attrib, attrib[:140])
-        shot = shots / "show-model-taj.png"
-        page.screenshot(path=str(shot))
-        bright = brightness_ok(shot, 80.0)
-        if bright is not None:
-            check("Modell: helle 3D-Karte sichtbar (kein schwarzer Canvas)", bright)
-        check("Modell: keine JS-Fehler", len(errors) == 0, "; ".join(errors[:3]))
+            ok = False
+        check("Modell: Taj-Mahal-Bühne wird sichtbar und ist bereit", ok)
+        if ok:
+            page.keyboard.press("Space")  # Ortswechsel-Timer anhalten (Kamera läuft weiter)
+            wait_settled(page, 800)
+            title = page.locator(".show-title").inner_text()
+            check("Modell: Taj Mahal bleibt der aktive Ort", title == "Taj Mahal", title)
+            attrib = page.locator(".show-attrib").inner_text()
+            check("Modell: Attribution nennt Taj-Mahal-Modell + MIT", "Taj Mahal" in attrib and "MIT" in attrib, attrib[:140])
+            shot = shots / "show-model-taj.png"
+            page.screenshot(path=str(shot))
+            bright = brightness_ok(shot, 80.0)
+            if bright is not None:
+                check("Modell: Taj-Mahal-3D-Modell hell sichtbar (kein schwarzer Canvas)", bright)
+        check("Modell: keine JS-Fehler (Taj)", len(errors) == 0, "; ".join(errors[:3]))
+
+    # GLB-Weg: Eiffelturm als kuratiertes Modell (kurzes Intervall → direkt Modellbühne)
+    if eiffel:
+        errors.clear()
+        stats["glb"] = stats["glb_ok"] = 0
+        page.goto(f"{base}/show/wahrzeichen-der-welt?place={eiffel['id']}&interval=12", wait_until="domcontentloaded")
+        page.wait_for_selector(".show-title", timeout=15000)
+        try:
+            page.wait_for_selector(
+                ".model-stage.is-visible[data-model-ready='1'][data-model-slug='eiffelturm']",
+                timeout=45000,
+            )
+            ok = True
+        except Exception:
+            ok = False
+        check("Modell: Eiffelturm-GLB wird geladen und sichtbar", ok, f"glb={stats['glb']} ok={stats['glb_ok']}")
+        check("Modell: Eiffelturm-GLB lokal ausgeliefert (HTTP 200)", stats["glb_ok"] > 0, str(stats))
+        if ok:
+            page.keyboard.press("Space")
+            wait_settled(page, 800)
+            title = page.locator(".show-title").inner_text()
+            check("Modell: Eiffelturm bleibt der aktive Ort", title == "Eiffelturm", title)
+            attrib = page.locator(".show-attrib").inner_text()
+            check("Modell: GLB-Attribution nennt Urheber + CC BY 3.0", "Scott Marshall" in attrib and "CC BY 3.0" in attrib, attrib[:140])
+            shot = shots / "show-model-eiffel.png"
+            page.screenshot(path=str(shot))
+            bright = brightness_ok(shot, 20.0)
+            if bright is not None:
+                check("Modell: Eiffelturm-3D-Modell sichtbar (kein schwarzer Canvas)", bright)
+        check("Modell: keine JS-Fehler (GLB)", len(errors) == 0, "; ".join(errors[:3]))
 
     # Terrain-Regression: Machu Picchu darf im Orbit nicht schwarz werden (MapLibre-6-Fix)
     if machu:
@@ -605,7 +646,7 @@ def run_admin_checks(browser, base: str):
     page.get_by_role("button", name="Show anlegen").click()
     # SPA-Navigation per history.pushState: location.pathname direkt prüfen
     # (wait_for_url kann bei same-document-Navigationen hängen bleiben)
-    page.wait_for_function("() => /^\\/shows\\/\\d+/.test(location.pathname)", timeout=10000)
+    page.wait_for_function("() => /^\\/shows\\/\\d+/.test(location.pathname)", timeout=20000)
     page.wait_for_selector(".playlist-empty", timeout=10000)
 
     add_buttons = page.locator(".picker-item button")

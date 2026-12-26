@@ -16,8 +16,8 @@ const EFFECT_OPTIONS = [
 ]
 
 const STYLE_OPTIONS = [
-  { value: 'satellite', label: 'Satellit', hint: 'Echte Luftaufnahmen mit 3D-Terrain und ruhigem Rundumblick.' },
-  { value: '3d', label: '3D-Karte', hint: 'Vektor-Karte mit plastischen 3D-Gebäuden, Straßen und Ortsnamen.' },
+  { value: 'satellite', label: 'Satellit', hint: 'Echte Luftaufnahmen mit 3D-Terrain, ruhigem Rundumblick und echten 3D-Modellen für Wahrzeichen.' },
+  { value: '3d', label: '3D-Karte', hint: 'Vektor-Karte mit plastischen 3D-Gebäuden, Straßen und Ortsnamen – Wahrzeichen wechseln zusätzlich aufs 3D-Modell.' },
 ]
 
 const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120]
@@ -296,7 +296,7 @@ export default function ShowEditor() {
               <p className="field-hint">
                 {form.style === '3d'
                   ? '3D-Karte: Straßen, Wasser, Grünflächen und extrudierte Gebäude aus OpenStreetMap – wirkt wie ein Stadtmodell und lässt sich von allen Seiten umkreisen.'
-                  : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen. Bauwerke mit 3D-Modell (z. B. Taj Mahal, Eiffelturm) wechseln in der Detailansicht auf die 3D-Karte.'}
+                  : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen. Bauwerke mit kuratiertem 3D-Modell (z. B. Taj Mahal, Eiffelturm, Kolosseum …) werden als frei lizenzierte 3D-Modelle von allen Seiten gezeigt; übrige Bauwerke wechseln auf die 3D-Karte.'}
               </p>
             </div>
             <Toggle
@@ -307,8 +307,8 @@ export default function ShowEditor() {
               id="show-terrain"
             />
             <Toggle
-              label="3D-Gebäude & 3D-Modelle (OpenStreetMap)"
-              hint="Extrudierte Häuser und Bauwerke aus OpenStreetMap – für den Kartenstil „3D-Karte“ und die 3D-Nahansicht von Bauwerken (Taj Mahal, Eiffelturm, Kolosseum …)."
+              label="3D-Gebäude & 3D-Modelle"
+              hint="Extrudierte Häuser aus OpenStreetMap für die 3D-Karte und kuratierte, frei lizenzierte 3D-Modelle (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …) für die plastische Nahansicht."
               checked={form.buildings}
               onChange={(v) => setField('buildings', v)}
               id="show-buildings"

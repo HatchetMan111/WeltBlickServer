@@ -3,18 +3,19 @@
 ![Vorschaubild der WeltBlick-Web-UI](docs/preview.png)
 
 **WeltBlick** verwandelt jeden Bildschirm in ein Fenster zur Welt: Ausgewählte Orte werden als
-ruhige Satellitenflüge oder als plastische **3D-Karte** mit 3D-Terrain, ruhigem Rundumblick und weichem
-Wechsel angezeigt – endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus
-**mehreren Perspektiven** gezeigt (Weitwinkel → ruhiger Rundumblick → Detail), damit man Landschaft
-und Bauwerk von allen Seiten gut erkennt. Bauwerke mit 3D-Modell (Taj Mahal, Eiffelturm, Kolosseum,
-Angkor Wat …) wechseln für die Nahansicht automatisch auf die 3D-Karte und werden dort als
-plastisches Architekturmodell langsam umkreist. Die Orte stellst du aus einem kuratierten Katalog zusammen
-oder fügst eigene per Google-Maps-Link, Suche oder Koordinaten hinzu. Pro Show legst du fest,
-**wie oft gewechselt wird** (5–600 Sekunden, Standard 45 s), ob Satellit oder 3D-Karte, wie der
-Übergang aussieht und wie sich die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
+ruhige Satellitenflüge, als plastische **3D-Karte** mit 3D-Terrain oder als **echte 3D-Modelle**
+frei lizenzierter Wahrzeichen (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …) angezeigt –
+endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus **mehreren Perspektiven**
+gezeigt (Weitwinkel → ruhiger Rundumblick mit ca. 8°/s → Detail), damit man Landschaft und Bauwerk
+von allen Seiten gut erkennt. Kuratierte Wahrzeichen werden als plastische 3D-Modelle langsam
+umkreist; alle übrigen Bauwerke mit guter OpenStreetMap-Geometrie wechseln für die Nahansicht auf
+die 3D-Karte. Die Orte stellst du aus einem kuratierten Katalog zusammen oder fügst eigene per
+Google-Maps-Link, Suche oder Koordinaten hinzu. Pro Show legst du fest, **wie oft gewechselt wird**
+(5–600 Sekunden, Standard 45 s), ob Satellit oder 3D-Karte, wie der Übergang aussieht und wie sich
+die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
 
-Läuft als schlanker **LXC-Container** auf Proxmox VE (FastAPI + React/Vite + SQLite, eigener
-systemd-Service, keine Docker-Abhängigkeit, keine Cloud, keine Google-API-Schlüssel).
+Läuft als schlanker **LXC-Container** auf Proxmox VE (FastAPI + React/Vite + SQLite + Three.js,
+eigener systemd-Service, keine Docker-Abhängigkeit, keine Cloud, keine Google-API-Schlüssel).
 
 | Show-Ansicht (Vollbild) | Mobil |
 |---|---|
@@ -69,32 +70,32 @@ Nach der Installation:
   - **Kartenstil:** **Satellit** (echte Luftaufnahmen von Esri + 3D-Terrain) oder **3D-Karte**
     (Vektorkarte von OpenFreeMap mit plastisch extrudierten Gebäuden, Straßen, Flüssen, Parks und
     Ortsnamen – wirkt wie ein Stadtmodell)
-  - **3D-Gebäude & 3D-Modelle (OpenStreetMap):** extrudierte Häuser und Bauwerke im Kartenstil
-    „3D-Karte“ sowie als **3D-Modell-Nahansicht** in Satellit-Shows: Taj Mahal, Eiffelturm,
-    Sagrada Família, Kolosseum, Angkor Wat, Pyramiden von Gizeh, Schloss Neuschwanstein,
-    Kölner Dom, Brandenburger Tor, Big Ben, Tower Bridge, Sydney Opera, Burj Khalifa,
-    Freiheitsstatue, Akropolis, Verbotene Stadt, Teotihuacán, Chichén Itzá und alle Städte
-    (Marmor-/Elfenbein-Palette, ruhiger Modell-Orbit)
+  - **3D-Gebäude & 3D-Modelle:** Kuratierte, frei lizenzierte **3D-Modelle** für Taj Mahal,
+    Eiffelturm, Kolosseum, Akropolis, Chichén Itzá, Freiheitsstatue, Big Ben, Golden Gate Bridge
+    und Christusstatue (GLB von Poly Pizza bzw. prozeduraler Taj Mahal, Three.js-Bühne mit
+    langsamem Orbit und Nahansicht); für alle übrigen Bauwerke mit OSM-3D-Geometrie (Sagrada
+    Família, Angkor Wat, Pyramiden von Gizeh, Schloss Neuschwanstein, Kölner Dom, Brandenburger
+    Tor, Tower Bridge, Sydney Opera, Burj Khalifa, Verbotene Stadt, Teotihuacán, Städte …)
+    extrudierte Marmor-/Elfenbein-Modelle auf der 3D-Karte.
   - **Wechsel-Effekt:** Überblenden (kurz dunkel) oder Flug (Kamera fliegt sichtbar)
   - **Übergangsdauer** 0,5–10 s
   - **Kamerabewegung:** Orbit, Sanfter Zoom oder Ruhig
   - **Zufällige Reihenfolge** (mit Reshuffle nach jeder Runde)
   - **3D-Terrain**, Karten-Labels, Titel/Beschreibung (Overlay), Ortszeit
   - Reihenfolge der Orte (hoch/runter), Duplizieren, Löschen
-- **Show-Seite (Vollbild/Stream):** Satellit oder 3D-Karte + 3D-Terrain über MapLibre, langsame
-  Kamera mit mehreren Blickwinkeln pro Ort (ruhiger Rundumblick, ca. 8°/s), großer Titel + lesbare Beschreibung,
-  Fortschrittsbalken, Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm bleibt wach,
-  wo der Browser es erlaubt).
+- **Show-Seite (Vollbild/Stream):** Satellit oder 3D-Karte + 3D-Terrain über MapLibre, davor eine
+  eigene **3D-Modellbühne** (Three.js / React Three Fiber) für die kuratierten Wahrzeichen; langsame
+  Kamera mit mehreren Blickwinkeln pro Ort (ruhiger Rundumblick, ca. 8°/s), großer Titel + lesbare
+  Beschreibung, Fortschrittsbalken, Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm
+  bleibt wach, wo der Browser es erlaubt).
 - **Live-Änderungen:** Die Show-Seite pollt alle 8 s; Intervall-, Orts- und Design-Änderungen
   greifen ohne Neuladen (der aktuelle Ort bleibt erhalten).
-- **PWA:** Manifest, Icons (192/512/maskable), Service Worker, App-Shell offline; im LAN-HTTP
-  eingeschränkt (siehe Offline-Verhalten).
+- **PWA:** Manifest, Icons (192/512/maskable), Service Worker, App-Shell und geladene 3D-Modelle
+  offline gecacht; im LAN-HTTP eingeschränkt (siehe Offline-Verhalten).
 
-### 3D-Karte
+### 3D-Karte & echte 3D-Modelle
 
 ![3D-Karte mit extrudierten Gebäuden](docs/preview-3d.webp)
-
-![Taj Mahal als Marmor-3D-Modell in der Nahansicht](docs/preview-model.webp)
 
 Im Kartenstil **3D-Karte** (Beispiel-Show: `staedte-der-welt`) zeigt WeltBlick statt des
 Satellitenbilds eine helle Vektorkarte mit echten, aus OpenStreetMap-Daten extrudierten Gebäuden:
@@ -102,12 +103,50 @@ Hochhäuser, Straßen, Flüsse, Parks und Ortsnamen. Die Kamera umkreist die Sta
 Zoom und Neigung sind auf das Vektormaterial abgestimmt. Für Natur- und Wahrzeichen-Orte bleibt
 der Satellit mit 3D-Terrain die detailreichste Wahl – beides lässt sich pro Show umschalten.
 
-**3D-Modell-Nahansicht in Satellit-Shows:** Orten mit hinterlegtem 3D-Modell (z. B. Taj Mahal,
-Eiffelturm, Kolosseum, Angkor Wat, Pyramiden, Städte) zeigt WeltBlick nach dem Satelliten-
-Weitwinkel automatisch die 3D-Karte: Das extrudierte Bauwerk erscheint in Marmor-/Elfenbein-
-Optik (bzw. in den OpenStreetMap-Farben) und wird im ruhigen Rundumblick von allen Seiten umkreist,
-gefolgt von einer ruhigen Nahansicht. Der Schalter „3D-Gebäude & 3D-Modelle“ steuert das
-global; bei „Ruhig“ oder kurzem Intervall erscheint direkt die 3D-Modellansicht.
+#### Kuratierte 3D-Modelle (GLB + prozeduraler Taj Mahal)
+
+| Taj Mahal (prozedural, 3D-Modell) | Eiffelturm (GLB) | Christusstatue (GLB-Diorama mit Zoom) |
+|---|---|---|
+| ![Taj Mahal als 3D-Modell](docs/preview-model.webp) | ![Eiffelturm als 3D-Modell](docs/preview-eiffel.webp) | ![Christusstatue als 3D-Modell](docs/preview-christus.webp) |
+
+Für die wichtigsten Wahrzeichen bündelt WeltBlick eine kleine kuratierte Auswahl **frei lizenzierter
+3D-Modelle** direkt im Container – ohne Google-Konto, ohne Karten-API-Key. Die Modelle werden auf
+einer eigenen Three.js-Bühne (React Three Fiber) über der Karte eingeblendet, ruhig von allen Seiten
+umkreist (ca. 8°/s) und anschließend in einer ruhigen Nahansicht gezeigt. Die Kamera führt dabei die
+Drehung weich fort (kein Rückschwenk). Bei kurzem Intervall (< 14 s), „Ruhig“ oder ohne Perspektiven
+erscheint direkt die Heldenansicht des Modells.
+
+| Ort in WeltBlick | Modell | Urheber:in | Lizenz | Quelle |
+| --- | --- | --- | --- | --- |
+| Taj Mahal | „Taj Mahal“ (prozedural: Kuppel, Minarette, Charbagh-Garten, Moschee, Fluss) | Aryam Goyal | MIT | [Open Taj Mahal 3D](https://github.com/aryamthecodebreaker/open-taj-mahal-3d) |
+| Eiffelturm | „SM - EIffel Tower“ | Scott Marshall | CC BY 3.0 | [Poly Pizza](https://poly.pizza/m/aIpJchqtRTg) |
+| Kolosseum | „Colosseum“ | CreativeTrio | CC0 1.0 | [Poly Pizza](https://poly.pizza/m/83ftBPyiSf) |
+| Akropolis | „Parthenon“ | Nick Kramer | CC BY 3.0 | [Poly Pizza](https://poly.pizza/m/bEWe7XrrOjG) |
+| Chichén Itzá | „Mayan Temple“ | Steve Atkins | CC BY 3.0 | [Poly Pizza](https://poly.pizza/m/cf3QwX0JqGN) |
+| Freiheitsstatue | „Lady Liberty“ | Anna M | CC BY 3.0 | [Poly Pizza](https://poly.pizza/m/ef9Yd09Doxh) |
+| Big Ben & Westminster | „BigBen“ | Daqian Dong | CC BY 3.0 | [Poly Pizza](https://poly.pizza/m/8PaQZ_nLFIQ) |
+| Golden Gate Bridge | „Golden Gate bridge“ | Steren Giannini | CC BY 3.0 | [Poly Pizza](https://poly.pizza/m/a648BwpXx-A) |
+| Christusstatue | „Rio de Janeiro“ (Diorama, Detailansicht zoomt auf die Statue) | Alan Zimmerman | CC BY 3.0 | [Poly Pizza](https://poly.pizza/m/2binsxeOBve) |
+
+Die vollständigen Lizenz- und Quellenangaben (inkl. Hinweis auf die Normalisierung/Zusammenführung
+der Geometrie) stehen in [`app/frontend/public/models/CREDITS.md`](app/frontend/public/models/CREDITS.md)
+und werden auf der Show-Seite passend zur aktiven Ansicht eingeblendet (Modell-Credit bei aktiver
+Modellbühne, Karten-Attribution bei Karte/Satellit). Der Taj-Mahal-Quellcode-Ausschnitt liegt unter
+`app/frontend/src/show/taj/` (MIT-Volltext in `app/frontend/src/show/taj/LICENSE`).
+
+**Ablauf in der Show:** Bei Satellit-Shows folgt nach dem Satelliten-Weitwinkel der Wechsel auf die
+Modellbühne (Orbit → Detail); bei 3D-Karte-Shows nach dem 3D-Karten-Weitwinkel. Danach bleibt das
+Modell bis zum Ortswechsel sichtbar. Der Schalter „3D-Gebäude & 3D-Modelle“ steuert die
+Modellbühne global; ausgeschaltet bleibt es beim reinen Luftbild.
+
+**Fallback ohne kuratiertes Modell:** Für Sagrada Família, Angkor Wat, Pyramiden von Gizeh, Schloss
+Neuschwanstein, Kölner Dom, Brandenburger Tor, Tower Bridge, Sydney Opera, Burj Khalifa, Verbotene
+Stadt, Teotihuacán und alle Städte bleibt die bisherige **OSM-3D-Nahansicht** auf der 3D-Karte aktiv
+(Marmor-/Elfenbein-Palette, getunte Presets in `models.js`). Für diese Orte gab es auf Poly Pizza
+kein überzeugendes frei lizenziertes Modell (nur generische Kathedralen/Burgen bzw. „Shrine“ statt
+Taj Mahal); Google Photorealistic 3D Tiles wären wegen Abrechnungskonto, CesiumJS-Pflicht und
+EEA-Sperre (seit Juli 2025 HTTP 403) keine freie Lösung, Sketchfab-Downloads brauchen einen Login.
+Details und geprüfte Quellen stehen in `CREDITS.md`.
 
 ### Bildschirm-Modus / „Stream“
 
@@ -173,7 +212,8 @@ beides nicht. Für ein Backup reicht ein Proxmox-Snapshot des Containers oder `v
 - **Online-only für Karten & Daten:** Satellitenkacheln (Esri), Terrain (AWS/Mapzen),
   Vektorkacheln/Gebäude (OpenFreeMap) und Ortsdaten kommen aus dem Netz; die App ist daher bewusst
   online-only.
-- **App-Shell offline:** Der Service Worker cached die Shell (HTML/JS/CSS/Icons). Nach einem
+- **App-Shell offline:** Der Service Worker cached die Shell (HTML/JS/CSS/Icons) und lädt
+  `/assets/`-Chunks sowie bereits besuchte `/models/*.glb` in den Runtime-Cache. Nach einem
   Online-Besuch zeigt die App offline eine klare Meldung („Keine Verbindung zum Server.“ /
   „Keine Verbindung zur Show“ mit „Erneut versuchen“) statt einer weißen Seite.
   Getestet in Playwright (`context.set_offline(True)`).
@@ -194,11 +234,13 @@ WeltBlick-Proxmox/
 │   ├── db.py                     # Schema, Seeding, Helfer
 │   ├── catalog.py                # 89 kuratierte Orte, Kategorien, Beispiel-Shows
 │   └── geocode.py                # Google-Maps-Link-Parser + Nominatim-Suche (Cache)
-├── app/frontend/                 # React 19 + Vite 8 + MapLibre GL JS 6
+├── app/frontend/                 # React 19 + Vite 8 + MapLibre GL JS 6 + Three.js / React Three Fiber
 │   ├── src/pages/                # Dashboard, Orte, Shows, Show-Editor, Show (Vollbild)
-│   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, ruhiger Rundumblick
-│   ├── src/show/models.js        # 3D-Modell-Presets (Taj Mahal, Eiffelturm, Kolosseum, Städte …)
-│   └── public/                   # Manifest, Service Worker, Icons
+│   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, Shot-Sequenzen
+│   ├── src/show/ModelStage.jsx   # 3D-Modellbühne: GLB-Loader/Merge + prozeduraler Taj Mahal, Kamera-Orbit
+│   ├── src/show/models.js        # OSM-3D-Presets + kuratierte 3D-Modelle, Lizenzen, Kameraposen
+│   ├── src/show/taj/             # MIT-Ausschnitt „Open Taj Mahal 3D“ (prozedurale Geometrie/Texturen)
+│   └── public/                   # Manifest, Service Worker, Icons, models/*.glb + CREDITS.md
 ├── harness/                      # Tests: test_api.py, ui_check.py, run.sh, verify_catalog.py
 ├── docs/                         # Vorschaubilder
 └── LICENSE                       # MIT
@@ -208,8 +250,19 @@ WeltBlick-Proxmox/
   Endpunkte u. a. `/health`, `/api/places`, `/api/places/from-url`, `/api/geocode`, `/api/shows`,
   `/api/show/<slug>`.
 - **Frontend:** React 19, React Router, Vite 8, MapLibre GL JS 6 (ESM; Worker wird über
-  `setWorkerUrl` aus dem Vite-Build geladen). Keine UI-Bibliothek, kein Tracking, keine externen
-  Fonts.
+  `setWorkerUrl` aus dem Vite-Build geladen). Für die 3D-Modellbühne: Three.js 0.185.1,
+  @react-three/fiber 9.8.2 und @react-three/drei 10.7.9. Die Bühne wird per dynamischem Import als
+  eigener Vite-Chunk geladen (~1,05 MB, gzip ~282 KB) und erst beim ersten Modell-Ort initialisiert.
+  Keine UI-Bibliothek, kein Tracking, keine externen Fonts.
+- **3D-Modelle:** GLB-Dateien liegen unter `app/frontend/public/models/` (zusammen ~10 MB) und
+  werden über `/models/<name>.glb` mit `Content-Type: model/gltf-binary` ausgeliefert. Beim Laden
+  werden Poly-Pizza-Exporte mit hunderten Einzelmeshes je Material/Attributen zusammengeführt, auf
+  eine einheitliche Größe normalisiert (Grundfläche auf y=0, Zentrum x/z=0) und mit Studio-Licht,
+  Bodenscheibe und weichem Schatten in Szene gesetzt. Der Taj Mahal wird dagegen vollständig
+  prozedural aufgebaut (Marmor-/Sandstein-Texturen, Kuppel, Minarette, Garten, Moschee, Fluss) und
+  nutzt ein schlankes Show-Qualitätsprofil (ohne Shadow-Map/Bloom; bei Software-WebGL zusätzlich
+  reduzierte Segmente/Baumzahl). Kameraposen (Yaw/Elevation/Abstand, optional Ziel-Offset) stehen
+  in `models.js`.
 - **Karten:** Satellit © Esri, Maxar, Earthstar Geographics; Labels © Esri; 3D-Karte:
   OpenFreeMap / OpenMapTiles © OpenStreetMap-Mitwirkende (Gebäude mit `render_height` und
   `render_min_height` als `fill-extrusion`); Höhe: AWS Terrain Tiles / Mapzen (Terrarium).
@@ -249,12 +302,14 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Touch-Ziele ≥ 40 px, Fokus sichtbar), PWA-Bausteine, Service Worker + Offline-Test über
   `localhost`, Show-Seite (MapLibre-Canvas, Satellit + Terrain + Labels-Toggle, Auto-Wechsel,
   Pause/Weiter, Pfeiltasten, Overlay-Toggle, Vollbild-Button), 3D-Karte (Vektor-Kacheln,
-  Ortsnamen-Font, Attribution, keine Satellitenkacheln), **3D-Modell-Nahansicht** (Taj Mahal in
-  `weltreise`: Wechsel von Satellit auf OpenFreeMap-Vektorkacheln, helle 3D-Karte sichtbar),
-  **Terrain-Regression** (Machu-Picchu-Orbit bleibt sichtbar, kein schwarzer Canvas) sowie
-  Admin-Abläufe (Ort anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen,
-  Kartenstil Satellit/3D-Karte, 3D-Gebäude-Schalter, Intervall setzen, speichern, öffentliche
-  Show, löschen). **Aktueller Stand: 262/262 Checks grün** (lokal und live).
+  Ortsnamen-Font, Attribution, keine Satellitenkacheln), **3D-Modellbühne** (Taj Mahal in
+  `weltreise`: prozedurale Bühne wird sichtbar/ready, Modell-Attribution MIT, helle Aufnahme;
+  Eiffelturm in `wahrzeichen-der-welt` mit kurzem Intervall: GLB lokal per HTTP 200 geladen,
+  Urheber-/CC-BY-Attribution, helle Aufnahme), **Terrain-Regression** (Machu-Picchu-Orbit bleibt
+  sichtbar, kein schwarzer Canvas) sowie Admin-Abläufe (Ort anlegen/bearbeiten/löschen,
+  Google-Link-Import, Show anlegen, Orte wählen, Kartenstil Satellit/3D-Karte, 3D-Gebäude-Schalter,
+  Intervall setzen, speichern, öffentliche Show, löschen). **Aktueller Stand: 268/268 Checks grün**
+  (lokal; live nach Update siehe unten).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -357,10 +412,27 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   lassen; MapLibre 6.23.1 behebt das. MapLibre 6 ist ESM-only und lädt seinen Worker separat –
   `ShowStage.jsx` setzt per `setWorkerUrl` die von Vite emittierte Worker-Datei ein
   (`maplibre-gl-worker-*.mjs`), sonst schlagen Vektorkacheln fehl.
-- **3D-Modelle:** Die 3D-Nahansichten sind OpenStreetMap-Massivmodelle (Dächer, Kuppelstufen,
-  Türme als Extrusionen), keine Fotogrammetrie; Details wie Ornamente fehlen. Die Presets in
-  `app/frontend/src/show/models.js` wählen Zoom/Neigung/Blickwinkel je Bauwerk; Städte erhalten
-  ein eigenes Stadtmodell-Preset. Ohne 3D-Gebäude-Schalter bleibt es beim Satellit-Luftbild.
+- **Kuratierte 3D-Modelle:** Die Poly-Pizza-GLBs sind teils Low-Poly und bestehen aus hunderten
+  Einzelmeshes (werden beim Laden je Material zusammengeführt, auf Einheitsgröße normalisiert);
+  manche nutzen Vertex-Farben statt Texturen (z. B. Parthenon, Chichén Itzá, Rio-Diorama). Das
+  Rio-Diorama zeigt die ganze Stadt; die Helden-/Detailansicht zoomt per Ziel-Offset auf die
+  Christusstatue. Für Taj Mahal gab es auf Poly Pizza kein echtes Modell (nur ein generisches
+  „Shrine“), deshalb wird das MIT-Projekt „Open Taj Mahal 3D“ prozedural eingebunden (Texturen
+  werden beim ersten Laden generiert, ~5–10 s auf Software-WebGL). Nicht jedes Bauwerk hat ein
+  überzeugendes freies Modell – dann bleibt die OSM-3D-Karte als Fallback. Die Modellbühne ist ein
+  eigener JS-Chunk (~1 MB) und wird erst beim ersten Modell-Ort geladen; bei Software-WebGL
+  (Headless/SwiftShader) greift automatisch ein reduziertes Qualitätsprofil. Attribution wird pro
+  Ansicht umgeschaltet; Lizenz-/Quellenangaben in `public/models/CREDITS.md`.
+- **Google Photorealistic 3D Tiles / Sketchfab:** Nicht eingebunden. Google-Tiles brauchen ein
+  Google-Cloud-Abrechnungskonto, einen Map-Tiles-API-Key und CesiumJS (MapLibre kann keine 3D-Tiles
+  rendern); für EEA-Abrechnungskonten sind sie seit 8. Juli 2025 nicht mehr verfügbar (HTTP 403).
+  Sketchfab bietet passende CC-Modelle, Downloads erfordern aber Login/Token und werden hier nicht
+  umgangen. Deshalb: lokale, frei lizenzierte GLBs + prozeduraler Taj Mahal + OSM-3D-Karte.
+- **OpenStreetMap-3D-Nahansicht (Fallback):** Die 3D-Nahansichten auf der 3D-Karte sind
+  OpenStreetMap-Massivmodelle (Dächer, Kuppelstufen, Türme als Extrusionen), keine Fotogrammetrie;
+  Details wie Ornamente fehlen. Die Presets in `app/frontend/src/show/models.js` wählen
+  Zoom/Neigung/Blickwinkel je Bauwerk; Städte erhalten ein eigenes Stadtmodell-Preset. Ohne
+  3D-Gebäude-Schalter bleibt es beim Satellit-Luftbild.
 - **Kein Login:** Wer die URL erreicht, kann Orte und Shows bearbeiten. Nur im LAN betreiben.
 - **Unprivileged LXC:** Funktioniert ohne GPU/PCI, `nesting=1,keyctl=1` sind gesetzt. Der
   Container braucht keine Kernel-Module.
@@ -369,6 +441,12 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
 
 ## Lizenz
 
-MIT – siehe [LICENSE](LICENSE). Karten- und Terrain-Daten unterliegen den Lizenzen der jeweiligen
-Anbieter (Esri, Maxar, Earthstar Geographics, OpenFreeMap/OpenMapTiles, OpenStreetMap/Nominatim,
-AWS/Mapzen Terrain Tiles); die Attribution ist in der Show-Ansicht eingebunden.
+MIT – siehe [LICENSE](LICENSE). Der prozedurale Taj Mahal stammt aus
+[Open Taj Mahal 3D](https://github.com/aryamthecodebreaker/open-taj-mahal-3d) von Aryam Goyal und
+steht unter MIT (Volltext: `app/frontend/src/show/taj/LICENSE`). Die GLB-Modelle stehen unter
+CC BY 3.0 bzw. CC0 1.0 – Urheber, Quellen und Lizenztexte sind in
+[`app/frontend/public/models/CREDITS.md`](app/frontend/public/models/CREDITS.md) aufgeführt und
+werden in der Show-Ansicht eingeblendet. Karten- und Terrain-Daten unterliegen den Lizenzen der
+jeweiligen Anbieter (Esri, Maxar, Earthstar Geographics, OpenFreeMap/OpenMapTiles,
+OpenStreetMap/Nominatim, AWS/Mapzen Terrain Tiles); die Attribution ist in der Show-Ansicht
+eingebunden.

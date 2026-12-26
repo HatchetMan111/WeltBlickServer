@@ -1,8 +1,8 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { modelConfig } from './models.js'
+import { modelConfig, modelAsset, modelPoses } from './models.js'
 
 // MapLibre 6 liefert den Worker als separate Datei – Vite muss ihn mit ausliefern
 maplibregl.setWorkerUrl(maplibreWorkerUrl)
@@ -145,10 +145,130 @@ function satelliteModelShots(model, place, motion, intervalSec) {
 }
 
 /**
+ * Echte 3D-Modelle (GLB aus Poly Pizza bzw. prozeduraler Taj Mahal):
+ * Weitwinkel in der Karte (Kontext) → ruhiger Modell-Orbit über alle Seiten →
+ * Detail-Nahansicht. Bei kurzem Intervall oder ohne Perspektiven gibt es
+ * direkt die Modellansicht („Ruhig“ = stehende Heldenansicht).
+ */
+function realModelShots(asset, model, place, motion, perspectives, intervalSec, baseStyle) {
+  const poses = modelPoses(asset)
+  const orbitAmount = orbitSweep(intervalSec)
+  const zoomBoost = motion === 'zoom' ? 0.22 : 0
+  const short = !perspectives || intervalSec < 14 || motion === 'still'
+
+  if (short) {
+    const hero = poses.hero
+    if (motion === 'still') {
+      return [{ style: 'model', model: true, kind: 'hero', start: { ...hero }, end: { ...hero } }]
+    }
+    const drift = motion === 'zoom' ? 14 : 9
+    const zoom = motion === 'zoom' ? 0.12 : 0.06
+    return [{
+      style: 'model',
+      model: true,
+      kind: 'hero',
+      start: { yaw: hero.yaw - drift, elev: hero.elev, dist: hero.dist * (1 + zoom), tx: hero.tx, ty: hero.ty, tz: hero.tz },
+      end: { yaw: hero.yaw + drift, elev: hero.elev + 1.5, dist: hero.dist * (1 - zoom * 0.6), tx: hero.tx, ty: hero.ty, tz: hero.tz },
+    }]
+  }
+
+  const wide = baseStyle === '3d'
+    ? (() => {
+        const cfg = model || {
+          zoom: clampZoom(Number(place.zoom) || 15),
+          pitch: clampPitch(Number(place.pitch ?? 55)),
+          bearing: Number(place.bearing) || 0,
+        }
+        return {
+          style: '3d',
+          start: {
+            zoom: clampZoom(cfg.zoom - 0.85),
+            pitch: clampPitch(Math.max(22, cfg.pitch - 24)),
+            bearing: cfg.bearing - 34,
+          },
+          end: {
+            zoom: clampZoom(cfg.zoom - 0.55 + zoomBoost * 0.5),
+            pitch: clampPitch(Math.max(24, cfg.pitch - 18)),
+            bearing: cfg.bearing - 18,
+          },
+        }
+      })()
+    : (() => {
+        const rawZoom = Number(place.zoom) || 13
+        const rawPitch = clampPitch(Number(place.pitch ?? 55))
+        const rawBearing = Number(place.bearing) || 0
+        return {
+          style: 'satellite',
+          start: {
+            zoom: clampZoom(rawZoom - 1.15),
+            pitch: clampPitch(Math.max(22, rawPitch - 26)),
+            bearing: rawBearing - 32,
+          },
+          end: {
+            zoom: clampZoom(rawZoom - 0.72 + zoomBoost),
+            pitch: clampPitch(Math.max(24, rawPitch - 20)),
+            bearing: rawBearing - 16,
+          },
+        }
+      })()
+
+  const orbitPose = poses.orbit
+  const orbit = {
+    style: 'model',
+    model: true,
+    kind: 'orbit',
+    start: {
+      yaw: orbitPose.yaw - 8,
+      elev: orbitPose.elev,
+      dist: orbitPose.dist,
+      tx: orbitPose.tx,
+      ty: orbitPose.ty,
+      tz: orbitPose.tz,
+    },
+    end: {
+      yaw: orbitPose.yaw - 8 + orbitAmount,
+      elev: orbitPose.elev + 2,
+      dist: orbitPose.dist * (motion === 'zoom' ? 0.9 : 0.97),
+      tx: orbitPose.tx,
+      ty: orbitPose.ty,
+      tz: orbitPose.tz,
+    },
+    orbit: orbitAmount,
+  }
+  if (intervalSec < 28) return [wide, orbit]
+
+  const closePose = poses.close
+  const closeStartYaw = orbit.end.yaw + 8
+  const close = {
+    style: 'model',
+    model: true,
+    kind: 'close',
+    start: {
+      yaw: closeStartYaw,
+      elev: closePose.elev + 1,
+      dist: closePose.dist * 1.05,
+      tx: closePose.tx,
+      ty: closePose.ty,
+      tz: closePose.tz,
+    },
+    end: {
+      yaw: closeStartYaw + 18,
+      elev: closePose.elev,
+      dist: closePose.dist,
+      tx: closePose.tx,
+      ty: closePose.ty,
+      tz: closePose.tz,
+    },
+  }
+  return [wide, orbit, close]
+}
+
+/**
  * Blickwinkel-Sequenz für einen Ort.
  * Mit Perspektiven: Weitwinkel (Kontext) → 360°-Orbit (alle Seiten in 3D) → Detail (nah).
  * Bei kurzem Intervall (< 14 s) oder „Ruhig“ bleibt es bei einem einzelnen Bild.
- * Bauwerke mit 3D-Modell wechseln für die Nahansicht auf die 3D-Karte.
+ * Bauwerke mit kuratiertem 3D-Modell zeigen eine echte Modellbühne; alle
+ * übrigen Bauwerke wechseln für die Nahansicht auf die 3D-Karte.
  */
 function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildingsEnabled) {
   const rawZoom = Number(place.zoom) || 13
@@ -156,7 +276,10 @@ function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildin
   const rawBearing = Number(place.bearing) || 0
   const zoomBoost = motion === 'zoom' ? 0.22 : 0
   const model = buildingsEnabled ? modelConfig(place) : null
+  const asset = buildingsEnabled ? modelAsset(place) : null
   const short = !perspectives || intervalSec < 14 || motion === 'still'
+
+  if (asset) return realModelShots(asset, model, place, motion, perspectives, intervalSec, baseStyle)
 
   if (model) {
     if (short) return singleShot(motion, model.zoom, model.pitch, model.bearing, '3d')
@@ -215,7 +338,7 @@ function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildin
   return [wide, orbit, close]
 }
 
-const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady }, ref) {
+const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, onView }, ref) {
   const containerRef = useRef(null)
   const veilRef = useRef(null)
   const mapRef = useRef(null)
@@ -225,9 +348,49 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
   const firstRef = useRef(true)
   const showRef = useRef(show)
   const onReadyRef = useRef(onReady)
+  const onViewRef = useRef(onView)
   const shotStyleRef = useRef(null)
+  const modelStageRef = useRef(null)
+  const modelActiveRef = useRef(false)
+  const pendingModelCallsRef = useRef([])
+  const [ModelComp, setModelComp] = useState(null)
   showRef.current = show
   onReadyRef.current = onReady
+  onViewRef.current = onView
+
+  // Die Modellbühne (Three.js + R3F + Taj-Code) wird als eigener Chunk geladen,
+  // damit die normale Karten-/Verwaltungsansicht schlank bleibt.
+  useEffect(() => {
+    let alive = true
+    import('./ModelStage.jsx')
+      .then((mod) => { if (alive) setModelComp(() => mod.default) })
+      .catch((err) => { console.error('WeltBlick: Modellbühne konnte nicht geladen werden', err) })
+    return () => { alive = false }
+  }, [])
+
+  const callModel = (fn) => {
+    const api = modelStageRef.current
+    if (api) fn(api)
+    else pendingModelCallsRef.current.push(fn)
+  }
+  const handleModelMounted = useCallback(() => {
+    const queue = pendingModelCallsRef.current
+    pendingModelCallsRef.current = []
+    const api = modelStageRef.current
+    if (api) queue.forEach((fn) => fn(api))
+  }, [])
+  const showModel = (place, asset, shot, opts = {}) => {
+    if (!asset || !place) return
+    modelActiveRef.current = true
+    onViewRef.current?.('model')
+    callModel((api) => api.enter(place, asset, shot, opts))
+  }
+  const hideModel = (immediate = true) => {
+    if (!modelActiveRef.current) return
+    modelActiveRef.current = false
+    onViewRef.current?.('map')
+    callModel((api) => api.hide(immediate))
+  }
 
   const clearTimers = () => {
     for (const id of timersRef.current) clearTimeout(id)
@@ -263,6 +426,11 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
   const applyShotStyle = (shot) => {
     const s = showRef.current || {}
     const base = s.style === '3d' ? '3d' : 'satellite'
+    if (shot?.style === 'model') {
+      // Die Karte bleibt im zuletzt gesetzten Stil unter der Modellbühne liegen
+      shotStyleRef.current = base
+      return
+    }
     const styleKey = shot?.style || base
     shotStyleRef.current = styleKey
     applyMapStyle(styleKey, Boolean(s.labels), s.buildings !== false)
@@ -556,21 +724,30 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
       if (!map || !place) return
       const gen = ++genRef.current
       clearTimers()
+      pendingModelCallsRef.current = []
 
       const activeShow = showRef.current || {}
       const intervalSec = Math.max(2, Number(opts.interval) || 20)
       const intervalMs = intervalSec * 1000
-      const effect = opts.effect === 'fly' ? 'fly' : 'fade'
       const motionOpt = ['orbit', 'zoom', 'still'].includes(opts.motion) ? opts.motion : 'orbit'
       const perspectives = opts.perspectives !== false
+      const buildingsEnabled = activeShow.buildings !== false
       const baseStyle = opts.style === '3d' || activeShow.style === '3d' ? '3d' : 'satellite'
       const shots = buildShots(
-        place, motionOpt, perspectives, intervalSec, baseStyle, activeShow.buildings !== false,
+        place, motionOpt, perspectives, intervalSec, baseStyle, buildingsEnabled,
       )
+      const realAsset = buildingsEnabled ? modelAsset(place) : null
+      const prevModelActive = modelActiveRef.current
+      let effect = opts.effect === 'fly' ? 'fly' : 'fade'
+      // Aus einer laufenden Modellbühne heraus immer weich überblenden
+      if (effect === 'fly' && (prevModelActive || shots[0].style === 'model')) effect = 'fade'
       const first = shots[0].start
       const center = [Number(place.lng), Number(place.lat)]
       const instant = Boolean(opts.instant) || firstRef.current
       firstRef.current = false
+
+      // Modell früh vorladen, solange die Karte noch den Weitwinkel zeigt
+      if (realAsset && !prevModelActive) callModel((api) => api.prepare(place, realAsset))
 
       const setVeil = (opacity, duration) => {
         if (!veil) return
@@ -588,16 +765,21 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         if (count === 1) {
           applyShotStyle(shots[0])
           const shot = shots[0]
-          map.easeTo({
-            center, zoom: shot.end.zoom, pitch: shot.end.pitch, bearing: shot.end.bearing,
-            duration: total, easing: (t) => t, essential: true,
-          })
+          if (shot.style === 'model') {
+            showModel(place, realAsset, shot, { transitionMs: 0 })
+            callModel((api) => api.drift(shot, total))
+          } else {
+            map.easeTo({
+              center, zoom: shot.end.zoom, pitch: shot.end.pitch, bearing: shot.end.bearing,
+              duration: total, easing: (t) => t, essential: true,
+            })
+          }
           return
         }
         // Blickwinkel nacheinander: sanftes Driften, 360°-Orbit, weicher Schwenk zum nächsten
         const transMs = Math.round(Math.min(3600, Math.max(1800, total * 0.1)))
         const driftAvailable = Math.max(1800, total - (count - 1) * transMs)
-        const has3d = shots.some((shot) => shot.style === '3d')
+        const has3d = shots.some((shot) => shot.style === '3d' || shot.style === 'model')
         // Ruhiger Takt: Orbit bekommt den größten Anteil, Weitwinkel & Detail bleiben kurz
         const weights = count === 2
           ? (shots[0].style === 'satellite' ? [0.20, 0.80] : [0.24, 0.76])
@@ -615,37 +797,61 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         const driftShot = (idx) => {
           if (gen !== genRef.current) return
           const shot = shots[idx]
-          applyShotStyle(shot)
           const dur = driftDurations[idx]
-          if (shot.orbit) {
-            // Orbit in Segmenten (≤ 40°), damit MapLibre nicht auf den kürzesten Weg abkürzt
-            const segments = Math.max(4, Math.ceil(Math.abs(shot.orbit) / 30))
-            const segMs = Math.max(180, Math.round(dur / segments))
-            const runSeg = (k) => {
-              if (gen !== genRef.current || k >= segments) return
-              const f = (k + 1) / segments
-              map.easeTo({
-                center,
-                zoom: shot.start.zoom + (shot.end.zoom - shot.start.zoom) * f,
-                pitch: shot.start.pitch + (shot.end.pitch - shot.start.pitch) * f,
-                bearing: shot.start.bearing + shot.orbit * f,
-                duration: segMs, easing: (t) => t, essential: true,
-              })
-              if (k + 1 < segments) later(() => runSeg(k + 1), segMs)
-            }
-            runSeg(0)
+          if (shot.style === 'model') {
+            onViewRef.current?.('model')
+            callModel((api) => api.drift(shot, dur))
           } else {
-            map.easeTo({
-              center, zoom: shot.end.zoom, pitch: shot.end.pitch, bearing: shot.end.bearing,
-              duration: dur, easing: (t) => t, essential: true,
-            })
+            applyShotStyle(shot)
+            if (shot.orbit) {
+              // Orbit in Segmenten (≤ 30°), damit MapLibre nicht auf den kürzesten Weg abkürzt
+              const segments = Math.max(4, Math.ceil(Math.abs(shot.orbit) / 30))
+              const segMs = Math.max(180, Math.round(dur / segments))
+              const runSeg = (k) => {
+                if (gen !== genRef.current || k >= segments) return
+                const f = (k + 1) / segments
+                map.easeTo({
+                  center,
+                  zoom: shot.start.zoom + (shot.end.zoom - shot.start.zoom) * f,
+                  pitch: shot.start.pitch + (shot.end.pitch - shot.start.pitch) * f,
+                  bearing: shot.start.bearing + shot.orbit * f,
+                  duration: segMs, easing: (t) => t, essential: true,
+                })
+                if (k + 1 < segments) later(() => runSeg(k + 1), segMs)
+              }
+              runSeg(0)
+            } else {
+              map.easeTo({
+                center, zoom: shot.end.zoom, pitch: shot.end.pitch, bearing: shot.end.bearing,
+                duration: dur, easing: (t) => t, essential: true,
+              })
+            }
           }
           if (idx + 1 < count) {
             later(() => {
               if (gen !== genRef.current) return
               const nextShot = shots[idx + 1]
+              if (nextShot.style === 'model') {
+                if (shot.style === 'model') {
+                  // Orbit → Detail: Kamera führt die Drehung weich fort
+                  callModel((api) => api.moveTo(nextShot, transMs, easeInOutCubic))
+                } else {
+                  // Karte → Modell: Bühne blendet ein, Kamera startet am Anfangswinkel
+                  showModel(place, realAsset, nextShot, { transitionMs: transMs })
+                }
+                later(() => driftShot(idx + 1), transMs)
+                return
+              }
+              if (shot.style === 'model') {
+                // Modell → Karte (Fallback, falls eine Sequenz je zurückwechselt)
+                hideModel(false)
+                applyShotStyle(nextShot)
+                jump(nextShot.start)
+                later(() => driftShot(idx + 1), 820)
+                return
+              }
               const next = nextShot.start
-              // Kartenstil schon zu Beginn des Übergangs wechseln (z. B. Luftbild → 3D-Modell)
+              // Kartenstil schon zu Beginn des Übergangs wechseln (z. B. Luftbild → 3D-Karte)
               applyShotStyle(nextShot)
               map.easeTo({
                 center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing,
@@ -660,7 +866,12 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
 
       if (instant) {
         applyShotStyle(shots[0])
-        jump(first)
+        if (shots[0].style === 'model') {
+          showModel(place, realAsset, shots[0], { transitionMs: 0 })
+        } else {
+          hideModel(true)
+          jump(first)
+        }
         setVeil(0, 0)
         requestAnimationFrame(() => {
           if (gen !== genRef.current) return
@@ -698,7 +909,13 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
         later(() => {
           if (gen !== genRef.current) return
           applyShotStyle(shots[0])
-          jump(first)
+          if (shots[0].style === 'model') {
+            showModel(place, realAsset, shots[0], { transitionMs: 0 })
+          } else {
+            hideModel(true)
+            if (realAsset && prevModelActive) callModel((api) => api.prepare(place, realAsset))
+            jump(first)
+          }
           later(() => {
             if (gen !== genRef.current) return
             setVeil(0, 0.95)
@@ -715,6 +932,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady },
   return (
     <div className="show-stage">
       <div ref={containerRef} className="show-map" />
+      {ModelComp && <ModelComp ref={modelStageRef} onMounted={handleModelMounted} />}
       <div ref={veilRef} className="show-veil" aria-hidden="true" />
     </div>
   )
