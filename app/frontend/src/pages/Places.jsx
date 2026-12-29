@@ -44,6 +44,7 @@ function PlaceModal({ place, categories, onClose, onSaved }) {
   const [searchQ, setSearchQ] = useState('')
   const [searchBusy, setSearchBusy] = useState(false)
   const [searchError, setSearchError] = useState('')
+  const [searchRemoteError, setSearchRemoteError] = useState(false)
   const [searchResults, setSearchResults] = useState([])
   const [catalogHits, setCatalogHits] = useState([])
   const searchSeq = useRef(0)
@@ -51,7 +52,10 @@ function PlaceModal({ place, categories, onClose, onSaved }) {
   useEffect(() => {
     const q = searchQ.trim()
     if (q.length < 2) {
+      // Laufende Anfrage verwerfen, damit sie nicht nach dem Leeren noch Ergebnisse einsetzt.
+      searchSeq.current += 1
       setSearchResults([]); setCatalogHits([]); setSearchBusy(false); setSearchError('')
+      setSearchRemoteError(false)
       return undefined
     }
     const seq = ++searchSeq.current
@@ -64,11 +68,12 @@ function PlaceModal({ place, categories, onClose, onSaved }) {
           const results = data.results || []
           setCatalogHits(results.filter((r) => r.source === 'catalog'))
           setSearchResults(results.filter((r) => r.source !== 'catalog'))
+          setSearchRemoteError(Boolean(data.remote_error))
         })
         .catch((err) => {
           if (seq !== searchSeq.current) return
           setSearchError(err.message)
-          setSearchResults([]); setCatalogHits([])
+          setSearchResults([]); setCatalogHits([]); setSearchRemoteError(false)
         })
         .finally(() => { if (seq === searchSeq.current) setSearchBusy(false) })
     }, 420)
@@ -81,13 +86,13 @@ function PlaceModal({ place, categories, onClose, onSaved }) {
     setForm((prev) => ({
       ...prev,
       name: cand.name || prev.name,
-      country: cand.country || prev.country,
+      country: cand.country || '',
       lat: String(cand.lat),
       lng: String(cand.lng),
       zoom: cand.zoom ?? prev.zoom,
       pitch: cand.pitch ?? prev.pitch,
       bearing: cand.bearing ?? prev.bearing,
-      description: withDescription ? (cand.description || prev.description) : prev.description,
+      description: withDescription ? (cand.description || '') : prev.description,
     }))
   }
 
@@ -198,6 +203,9 @@ function PlaceModal({ place, categories, onClose, onSaved }) {
               {searchBusy && <span className="input-status"><Spinner /></span>}
             </div>
             {searchError && <p className="inline-msg inline-error"><Icon name="alert" size={14} /> {searchError}</p>}
+            {!searchError && searchRemoteError && (
+              <p className="inline-msg"><Icon name="info" size={14} /> OpenStreetMap ist gerade nicht erreichbar – es werden nur Katalogtreffer angezeigt.</p>
+            )}
             {catalogHits.length > 0 && (
               <p className="search-note">
                 Bereits im Katalog: {catalogHits.slice(0, 3).map((r) => r.name).join(', ')}

@@ -21,7 +21,7 @@ import db
 import geocode
 from catalog import CATEGORIES, CATEGORY_KEYS
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 BASE_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = Path(os.environ.get("WELTBLICK_DIST", str(BASE_DIR / "app" / "frontend" / "dist")))
 
@@ -49,7 +49,15 @@ class PlaceCreate(BaseModel):
     bearing: float = Field(default=0, ge=-180, le=180)
     description: str = Field(default="", max_length=600)
 
-    @field_validator("name", "country", "description")
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name darf nicht leer sein.")
+        return value
+
+    @field_validator("country", "description")
     @classmethod
     def _strip(cls, value: str) -> str:
         return value.strip()
@@ -71,7 +79,17 @@ class PlaceUpdate(BaseModel):
     bearing: float | None = Field(default=None, ge=-180, le=180)
     description: str | None = Field(default=None, max_length=600)
 
-    @field_validator("name", "country", "description")
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Name darf nicht leer sein.")
+        return value
+
+    @field_validator("country", "description")
     @classmethod
     def _strip(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
@@ -105,7 +123,15 @@ class ShowSettings(BaseModel):
     style: Literal["satellite", "3d"] = "satellite"
     place_ids: list[int] = Field(default_factory=list)
 
-    @field_validator("name", "description")
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name darf nicht leer sein.")
+        return value
+
+    @field_validator("description")
     @classmethod
     def _strip(cls, value: str) -> str:
         return value.strip()
@@ -132,7 +158,17 @@ class ShowUpdate(BaseModel):
     style: Literal["satellite", "3d"] | None = None
     place_ids: list[int] | None = None
 
-    @field_validator("name", "description")
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Name darf nicht leer sein.")
+        return value
+
+    @field_validator("description")
     @classmethod
     def _strip(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
@@ -270,7 +306,7 @@ def create_place(payload: PlaceCreate) -> dict:
 
 @app.patch("/api/places/{place_id}")
 def update_place(place_id: int, payload: PlaceUpdate) -> dict:
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
     conn = _open()
     try:
         if not conn.execute("SELECT 1 FROM places WHERE id = ?", (place_id,)).fetchone():
@@ -321,6 +357,8 @@ async def place_from_url(payload: FromUrlIn) -> dict:
 @app.get("/api/geocode", response_model=GeocodeOut)
 async def geocode_search(q: str = Query(min_length=1, max_length=160)) -> GeocodeOut:
     term = q.strip()
+    if not term:
+        return GeocodeOut(results=[], remote_error=False)
     conn = _open()
     try:
         like = f"%{term}%"
@@ -420,7 +458,7 @@ def get_show(show_id: int) -> dict:
 
 @app.patch("/api/shows/{show_id}")
 def update_show(show_id: int, payload: ShowUpdate) -> dict:
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
     place_ids = changes.pop("place_ids", None)
     for key in ("shuffle", "terrain", "labels", "overlay", "clock", "perspectives", "buildings"):
         if key in changes and changes[key] is not None:
@@ -583,6 +621,11 @@ def icon(name: str) -> Response:
     return _serve(f"icons/{name}", {"Cache-Control": "public, max-age=86400"})
 
 
+@app.get("/models/{name}")
+def model_file(name: str) -> Response:
+    return _serve(f"models/{name}", {"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/assets/{name}")
 def asset(name: str) -> Response:
     return _serve(f"assets/{name}", _LONG_CACHE)
@@ -598,6 +641,9 @@ def spa(full_path: str) -> Response:
             headers = _LONG_CACHE if full_path.startswith("assets/") else {"Cache-Control": "public, max-age=3600"}
             media = _MEDIA_TYPES.get(target.suffix.lower()) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
             return FileResponse(str(target), media_type=media, headers=headers)
+        # Fehlende Dateien (z. B. /models/foo.glb) nicht als SPA-HTML ausliefern
+        if Path(full_path).suffix:
+            return JSONResponse({"detail": "Datei nicht gefunden."}, status_code=404)
     index = _dist_file("index.html")
     if index is None:
         return JSONResponse(

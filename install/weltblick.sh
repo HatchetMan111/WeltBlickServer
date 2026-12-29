@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  WeltBlick – Proxmox VE One-Liner Installer (Community-Scripts-Stil)
-#  Repo:   https://github.com/HatchetMan111/WeltBlick-Proxmox
+#  Repo:   https://github.com/HatchetMan111/WeltBlickServer
 #  Zweck:  Erstellt einen LXC-Container, installiert WeltBlick (FastAPI +
 #          React/Vite + SQLite) als systemd-Service und verifiziert die Web-UI.
 #          WeltBlick zeigt ausgewählte Orte der Welt als ruhige Satellitenflüge
@@ -22,13 +22,13 @@ APP_NAME="WeltBlick"
 APP_SLUG="weltblick"
 SERVICE_NAME="weltblick"
 APP_PORT="${PORT:-8797}"
-REPO_URL="${REPO_URL:-https://github.com/HatchetMan111/WeltBlick-Proxmox}"
+REPO_URL="${REPO_URL:-https://github.com/HatchetMan111/WeltBlickServer}"
 REPO_BRANCH="${REPO_BRANCH:-main}"
-RAW_URL="${RAW_URL:-https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh}"
+RAW_URL="${RAW_URL:-https://raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh}"
 INSTALL_DIR="/opt/weltblick"
 DATA_DIR="/opt/weltblick/data"
 HEALTH_PATH="/health"
-APP_VERSION="1.4.0"
+APP_VERSION="1.4.1"
 
 DEFAULT_CPU=2
 DEFAULT_RAM=2048

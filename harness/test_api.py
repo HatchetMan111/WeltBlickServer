@@ -1,7 +1,9 @@
 """API- und Parser-Tests für WeltBlick (pytest, ohne Netz)."""
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -406,3 +408,96 @@ def test_static_pwa_and_spa(client):
     missing_api = client.get("/api/gibt-es-nicht")
     assert missing_api.status_code == 404
     assert "application/json" in missing_api.headers["content-type"]
+
+
+def test_whitespace_names_and_null_patch(client):
+    """Nur-Leerzeichen-Namen werden abgelehnt; PATCH mit null erzeugt keinen 500er."""
+    blank_place = client.post("/api/places", json={"name": "   ", "lat": 10, "lng": 10})
+    assert blank_place.status_code == 422
+    blank_show = client.post("/api/shows", json={"name": " \t "})
+    assert blank_show.status_code == 422
+
+    created = client.post("/api/places", json={"name": "Testort Grenzen", "lat": 49.0, "lng": 8.0})
+    assert created.status_code == 201
+    place = created.json()
+    try:
+        assert client.patch(f"/api/places/{place['id']}", json={"name": "   "}).status_code == 422
+        patched = client.patch(f"/api/places/{place['id']}", json={"name": None, "country": None, "zoom": 16})
+        assert patched.status_code == 200
+        assert patched.json()["name"] == "Testort Grenzen"
+        assert patched.json()["country"] == ""
+        assert patched.json()["zoom"] == 16
+    finally:
+        client.delete(f"/api/places/{place['id']}")
+
+    show = client.post("/api/shows", json={
+        "name": "Grenzwert-Show", "interval": 600, "transition": 15,
+    })
+    assert show.status_code == 201
+    data = show.json()
+    assert data["interval"] == 600 and data["transition"] == 15
+    try:
+        assert client.patch(f"/api/shows/{data['id']}", json={"name": "   "}).status_code == 422
+        patched = client.patch(f"/api/shows/{data['id']}", json={"name": None, "interval": None, "style": None})
+        assert patched.status_code == 200
+        assert patched.json()["name"] == "Grenzwert-Show"
+        assert patched.json()["interval"] == 600
+        assert patched.json()["style"] == "satellite"
+    finally:
+        assert client.delete(f"/api/shows/{data['id']}").status_code == 204
+
+
+def test_model_files_and_missing_assets(client):
+    """GLB-Modelle kommen mit richtigem MIME-Typ; fehlende Dateien liefern 404 statt SPA-HTML."""
+    model = client.get("/models/eiffel-tower.glb")
+    assert model.status_code == 200
+    assert model.headers["content-type"].startswith("model/gltf-binary")
+    assert len(model.content) > 100_000
+
+    missing_model = client.get("/models/gibt-es-nicht.glb")
+    assert missing_model.status_code == 404
+    assert "application/json" in missing_model.headers["content-type"]
+    assert "WeltBlick" not in missing_model.text
+
+    missing_file = client.get("/robots.txt")
+    assert missing_file.status_code == 404
+    assert "application/json" in missing_file.headers["content-type"]
+
+    # SPA-Routen (ohne Dateiendung) bleiben HTML
+    spa = client.get("/show/weltreise")
+    assert spa.status_code == 200
+    assert "text/html" in spa.headers["content-type"]
+
+
+def test_geocode_reports_remote_error(client, monkeypatch):
+    async def boom(q, limit=6):
+        raise RuntimeError("OpenStreetMap nicht erreichbar")
+
+    monkeypatch.setattr(geocode, "search_nominatim", boom)
+    res = client.get("/api/geocode", params={"q": "Eiffelturm"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["remote_error"] is True
+    assert any(r["name"] == "Eiffelturm" for r in data["results"])
+
+
+def test_geocode_blank_query_returns_nothing(client):
+    """Nur-Leerzeichen-Suche darf nicht den halben Katalog als Treffer liefern."""
+    res = client.get("/api/geocode", params={"q": "   "})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["results"] == []
+    assert data["remote_error"] is False
+
+
+def test_version_consistency():
+    """APP_VERSION, package.json, Service-Worker-Cache und Installer bleiben synchron."""
+    root = Path(__file__).resolve().parents[1]
+    version = app_main.APP_VERSION
+    package = json.loads((root / "app" / "frontend" / "package.json").read_text())
+    sw = (root / "app" / "frontend" / "public" / "sw.js").read_text()
+    installer = (root / "install" / "weltblick.sh").read_text()
+    assert package["version"] == version
+    assert f"weltblick-shell-v{version}" in sw
+    match = re.search(r'^APP_VERSION="([^"]+)"', installer, re.M)
+    assert match and match.group(1) == version

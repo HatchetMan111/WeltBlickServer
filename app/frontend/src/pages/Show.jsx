@@ -242,7 +242,12 @@ export default function Show() {
       style: s.style || 'satellite',
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentId, play.seq, stageReady, show?.style])
+  }, [
+    currentId, play.seq, stageReady, effectiveInterval,
+    currentPlace?.slug, currentPlace?.lat, currentPlace?.lng,
+    currentPlace?.zoom, currentPlace?.pitch, currentPlace?.bearing,
+    show?.style, show?.motion, show?.perspectives, show?.buildings, show?.effect, show?.transition,
+  ])
 
   useEffect(() => {
     if (!currentId) setStageReady(false)
@@ -304,9 +309,17 @@ export default function Show() {
 
   useEffect(() => {
     const onKey = (event) => {
-      const tag = event.target?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (event.key === ' ' || event.code === 'Space') {
+      const target = event.target
+      const tag = target?.tagName
+      const interactive = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+        || Boolean(target?.isContentEditable)
+        || Boolean(target?.closest?.('button, a, [role="button"]'))
+      const isSpace = event.key === ' ' || event.code === 'Space'
+      // Leertaste auf fokussierten Schaltflächen/Formularfeldern nicht kapern:
+      // dort soll die native Bedienung (z. B. Pause-Button) funktionieren.
+      if (isSpace && (interactive || event.repeat)) return
+      if (interactive && tag !== 'BUTTON' && tag !== 'A' && tag !== 'HTML' && tag !== 'BODY') return
+      if (isSpace) {
         event.preventDefault()
         setPaused((p) => !p)
         revealUi()

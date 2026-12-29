@@ -185,7 +185,7 @@ printf '%s\n' "$LAST_OUT" > "$inner_tmp"
 if bash -n "$inner_tmp"; then echo "PASS: inner script bash -n"; else echo "FAIL: inner script Syntax"; FAILED=1; fi
 expect_contains "inner script enthält env-Pfad" "$LAST_OUT" 'WELTBLICK_DB=${APP_DIR}/data/weltblick.db'
 expect_contains "inner script enthält Port" "$LAST_OUT" 'WELTBLICK_PORT=${PORT}'
-expect_contains "inner script klont Repo" "$LAST_OUT" "HatchetMan111/WeltBlick-Proxmox"
+expect_contains "inner script klont Repo" "$LAST_OUT" "HatchetMan111/WeltBlickServer"
 if grep -q '\${APP_NAME}' "$inner_tmp"; then
   echo "FAIL: inner script enthält ungebundene Host-Variable \${APP_NAME}"; FAILED=1
 else
@@ -201,7 +201,7 @@ run_case "install (host, thin fast voll)" 0 env CTID=125 CT_PASSWORD=testpass ba
 expect_contains "Storage-Fallback auf local" "$LAST_OUT" "local (22.5 GB frei)"
 expect_contains "Summary-URL" "$LAST_OUT" "http://10.120.1.99:8797/"
 expect_contains "Summary Show-URL" "$LAST_OUT" "http://10.120.1.99:8797/show/weltreise"
-expect_contains "Summary Update-Kommando mit RAW_URL" "$LAST_OUT" "raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh"
+expect_contains "Summary Update-Kommando mit RAW_URL" "$LAST_OUT" "raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh"
 expect_contains "Summary nutzt CTID" "$LAST_OUT" "CTID=125"
 create_args=$(cat "$STATE/ct-125-create.log" 2>/dev/null || true)
 expect_contains "pct create unprivileged" "$create_args" "--unprivileged 1"

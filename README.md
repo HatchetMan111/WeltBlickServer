@@ -26,7 +26,7 @@ eigener systemd-Service, keine Docker-Abhängigkeit, keine Cloud, keine Google-A
 Auf dem Proxmox-Host als `root` ausführen:
 
 ```bash
-bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh)"
+bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh)"
 ```
 
 Das Script fragt nach Container-ID, CPU, RAM, Disk, unprivileged, optional statischer IP und
@@ -39,7 +39,7 @@ prüft den Health-Endpunkt und zeigt am Ende die URLs.
 
 ```bash
 CTID=123 CPU=2 RAM=2048 DISK=6 \
-bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh)" -- --non-interactive
+bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh)" -- --non-interactive
 ```
 
 Nach der Installation:
@@ -62,7 +62,7 @@ Nach der Installation:
 - **Shows:** Zehn vorkonfigurierte Beispiel-Shows (Weltreise, Naturwunder, Städte der Welt,
   Geschichte entdecken, Küsten & Inseln, Berge & Vulkane, Architektur & Wahrzeichen, Wüste & Eis,
   Wasserwelten, Der ganze Planet) und beliebig viele eigene Playlists; pro Show einstellbar:
-  - **Wechsel-Intervall** 5–600 s (Schieberegler + Schnellwahl 15/30/45/60/90/120 s;
+  - **Wechsel-Intervall** 5–600 s (Schieberegler + Schnellwahl 15/30/45/60/90/120/300 s;
     Standard 45 s bei „Weltreise“, 40 s bei „Naturwunder“)
   - **Mehrere Perspektiven pro Ort:** Weitwinkel (Kontext) → **ruhiger Rundumblick** (alle Seiten
     in 3D) → Detail (nah); Drehgeschwindigkeit ca. 8°/s (bei 45 s rund 200°, bei 60 s 270°, ab 80 s
@@ -78,7 +78,8 @@ Nach der Installation:
     Tor, Tower Bridge, Sydney Opera, Burj Khalifa, Verbotene Stadt, Teotihuacán, Städte …)
     extrudierte Marmor-/Elfenbein-Modelle auf der 3D-Karte.
   - **Wechsel-Effekt:** Überblenden (kurz dunkel) oder Flug (Kamera fliegt sichtbar)
-  - **Übergangsdauer** 0,5–10 s
+  - **Übergangsdauer** 0,5–15 s (beim Flug die sichtbare Flugdauer, beim Überblenden die
+    Länge des Schwarz-Effekts; bei kurzen Intervallen automatisch begrenzt)
   - **Kamerabewegung:** Orbit, Sanfter Zoom oder Ruhig
   - **Zufällige Reihenfolge** (mit Reshuffle nach jeder Runde)
   - **3D-Terrain**, Karten-Labels, Titel/Beschreibung (Overlay), Ortszeit
@@ -189,13 +190,13 @@ Abbruch vor dem Anlegen.
 
 ```bash
 # Update (Code + Frontend-Build + Python-Pakete; .env und Daten bleiben erhalten)
-bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh)" -- --update
+bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh)" -- --update
 
 # Status (Container, Service, IP, Healthcheck)
-bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh)" -- --status
+bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh)" -- --status
 
 # Entfernen (fragt nach; mit --yes ohne Rückfrage)
-bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlick-Proxmox/main/install/weltblick.sh)" -- --uninstall
+bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh)" -- --uninstall
 ```
 
 `--update`/`--status`/`--uninstall` finden den Container automatisch über den Hostnamen
@@ -226,7 +227,7 @@ beides nicht. Für ein Backup reicht ein Proxmox-Snapshot des Containers oder `v
 ## Technik
 
 ```
-WeltBlick-Proxmox/
+WeltBlickServer/
 ├── install/weltblick.sh          # One-Liner-Installer (Host) inkl. Container-Setup
 ├── deploy/weltblick.service      # systemd-Unit (Quelle der Wahrheit, wird mitinstalliert)
 ├── app/backend/                  # FastAPI + SQLite
@@ -308,8 +309,9 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Urheber-/CC-BY-Attribution, helle Aufnahme), **Terrain-Regression** (Machu-Picchu-Orbit bleibt
   sichtbar, kein schwarzer Canvas) sowie Admin-Abläufe (Ort anlegen/bearbeiten/löschen,
   Google-Link-Import, Show anlegen, Orte wählen, Kartenstil Satellit/3D-Karte, 3D-Gebäude-Schalter,
-  Intervall setzen, speichern, öffentliche Show, löschen). **Aktueller Stand: 268/268 Checks grün**
-  (lokal und live).
+  Intervall setzen, speichern, öffentliche Show, löschen) sowie Übergangsdauer (Überblenden/Flug),
+  Modellwechsel Eiffelturm → Big Ben (Attribution schaltet mit um) und Leertaste auf fokussierten
+  Schaltflächen. **Aktueller Stand: 274/274 Checks grün** (lokal und live).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -400,7 +402,7 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   `preview-model.webp` (Taj 3D), `preview-eiffel.webp`, `preview-christus.webp` neu;
   `preview.png`/`preview-mobile.png` von der Live-Instanz.
 - **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
-  (`HatchetMan111/WeltBlick-Proxmox`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
+  (`HatchetMan111/WeltBlickServer`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
 
 ## Bekannte Stolpersteine
 

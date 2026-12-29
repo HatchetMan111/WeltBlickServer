@@ -20,6 +20,7 @@ import json
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -278,8 +279,14 @@ def run_pwa_checks(browser, base: str):
           and "no-cache" in sw_resp.headers.get("cache-control", ""), f"{sw_resp.status}")
     ctx.close()
 
-    # Service Worker + Offline über localhost (Secure Context)
-    local_base = base.replace("127.0.0.1", "localhost")
+    # Service Worker + Offline brauchen einen Secure Context (localhost/HTTPS).
+    # Eine Show auf einer LAN-IP (z. B. http://10.x:8797) kann das nicht leisten.
+    host = (urlsplit(base).hostname or "").lower()
+    if host not in ("localhost", "127.0.0.1", "::1"):
+        print(f"SKIP: Service-Worker/Offline-Checks – {host} ist kein Secure Context (nur localhost/HTTPS).")
+        return
+
+    local_base = base.replace("127.0.0.1", "localhost") if host == "127.0.0.1" else base
     ctx = browser.new_context(viewport={"width": 1280, "height": 900})
     page = ctx.new_page()
     page.goto(local_base + "/", wait_until="networkidle")
@@ -296,10 +303,17 @@ def run_pwa_checks(browser, base: str):
         }"""
     )
     check("PWA: Service Worker wird aktiv (localhost)", sw_ok.get("ok"), json.dumps(sw_ok))
-    # Sicherstellen, dass die Seite vom SW kontrolliert wird
-    page.reload(wait_until="networkidle")
-    controlled = page.evaluate("() => Boolean(navigator.serviceWorker.controller)")
-    check("PWA: Seite wird vom Service Worker kontrolliert", controlled)
+    # clients.claim() übernimmt die Seite ohne Reload – zugleich der härtere Offline-Test:
+    # Die gehashten JS/CSS-Chunks müssen schon beim SW-Install (aus index.html) gecacht sein.
+    try:
+        page.wait_for_function(
+            "() => Boolean(navigator.serviceWorker && navigator.serviceWorker.controller)",
+            timeout=5000,
+        )
+        controlled = True
+    except Exception:
+        controlled = page.evaluate("() => Boolean(navigator.serviceWorker && navigator.serviceWorker.controller)")
+    check("PWA: Seite wird vom Service Worker kontrolliert (ohne Reload)", controlled)
 
     # Offline: / (Shell + Fehlermeldung), /orte (Shell + klare Meldung), /show (klare Meldung)
     ctx.set_offline(True)
@@ -413,6 +427,50 @@ def run_show_checks(browser, base: str, shots: Path):
     wait_settled(page, 2600)
     err_text = page.evaluate("() => document.body.innerText")
     check("Show: unbekannte Show zeigt Fehlermeldung", "Keine Verbindung zur Show" in err_text or "nicht gefunden" in err_text.lower(), err_text[:140])
+
+    # Übergangsdauer: „Überblenden“ muss die Show-Einstellung berücksichtigen
+    places = page.request.get(base + "/api/places").json()
+    ids = [p["id"] for p in places if p["slug"] in ("grand-canyon", "uluru")]
+    if len(ids) == 2:
+        created = page.request.post(base + "/api/shows", data={
+            "name": "UI Test Transition", "interval": 30, "transition": 0.5, "effect": "fade",
+            "motion": "orbit", "perspectives": False, "style": "satellite", "terrain": False,
+            "labels": False, "overlay": False, "clock": False, "buildings": True, "place_ids": ids,
+        })
+        temp_show = created.json() if created.ok else None
+        if temp_show:
+            try:
+                def veil_durations():
+                    page.evaluate("""() => {
+                      window.__veilDurations = [];
+                      const veil = document.querySelector('.show-veil');
+                      new MutationObserver(() => {
+                        const d = veil.style.transitionDuration;
+                        if (d && d !== '0s') window.__veilDurations.push(d);
+                      }).observe(veil, { attributes: true, attributeFilter: ['style'] });
+                    }""")
+                    page.keyboard.press("ArrowRight")
+                    page.wait_for_timeout(700)
+                    return page.evaluate("() => window.__veilDurations")
+
+                page.goto(f"{base}/show/{temp_show['slug']}?place={ids[0]}&interval=30", wait_until="domcontentloaded")
+                page.wait_for_selector(".show-counter", timeout=15000)
+                page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+                page.wait_for_timeout(900)
+                short_durs = veil_durations()
+                check("Übergang: kurze Einstellung (0,5 s) verkürzt das Überblenden",
+                      "0.18s" in short_durs, str(short_durs))
+
+                page.request.patch(f"{base}/api/shows/{temp_show['id']}", data={"transition": 5})
+                page.goto(f"{base}/show/{temp_show['slug']}?place={ids[0]}&interval=30", wait_until="domcontentloaded")
+                page.wait_for_selector(".show-counter", timeout=15000)
+                page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+                page.wait_for_timeout(900)
+                long_durs = veil_durations()
+                check("Übergang: lange Einstellung (5 s) verlängert das Überblenden",
+                      "1s" in long_durs, str(long_durs))
+            finally:
+                page.request.delete(f"{base}/api/shows/{temp_show['id']}")
     ctx.close()
 
 
@@ -511,6 +569,15 @@ def run_model_and_terrain_checks(browser, base: str, shots: Path):
         check("Modell: Taj-Mahal-Bühne wird sichtbar und ist bereit", ok)
         if ok:
             page.keyboard.press("Space")  # Ortswechsel-Timer anhalten (Kamera läuft weiter)
+            try:
+                page.wait_for_function(
+                    "() => parseFloat(getComputedStyle(document.querySelector('.model-stage')).opacity) > 0.98",
+                    timeout=30000,
+                )
+                fade_ok = True
+            except Exception:
+                fade_ok = False
+            check("Modell: Taj-Mahal-Bühne vollständig eingeblendet (Opacity 1)", fade_ok)
             wait_settled(page, 800)
             title = page.locator(".show-title").inner_text()
             check("Modell: Taj Mahal bleibt der aktive Ort", title == "Taj Mahal", title)
@@ -541,6 +608,15 @@ def run_model_and_terrain_checks(browser, base: str, shots: Path):
         check("Modell: Eiffelturm-GLB lokal ausgeliefert (HTTP 200)", stats["glb_ok"] > 0, str(stats))
         if ok:
             page.keyboard.press("Space")
+            try:
+                page.wait_for_function(
+                    "() => parseFloat(getComputedStyle(document.querySelector('.model-stage')).opacity) > 0.98",
+                    timeout=30000,
+                )
+                fade_ok = True
+            except Exception:
+                fade_ok = False
+            check("Modell: Eiffelturm-Bühne vollständig eingeblendet (Opacity 1)", fade_ok)
             wait_settled(page, 800)
             title = page.locator(".show-title").inner_text()
             check("Modell: Eiffelturm bleibt der aktive Ort", title == "Eiffelturm", title)
@@ -553,12 +629,50 @@ def run_model_and_terrain_checks(browser, base: str, shots: Path):
                 check("Modell: Eiffelturm-3D-Modell sichtbar (kein schwarzer Canvas)", bright)
         check("Modell: keine JS-Fehler (GLB)", len(errors) == 0, "; ".join(errors[:3]))
 
+    # Ortswechsel zwischen zwei kurzen Modell-Orten: Attribution muss auf das neue
+    # Modell umschalten (nicht auf der Karten-Attribution hängen bleiben).
+    bigben = next((p for p in places if p["slug"] == "big-ben"), None)
+    if eiffel and bigben:
+        created = page.request.post(base + "/api/shows", data={
+            "name": "UI Test Modellwechsel", "interval": 12, "transition": 0.5, "effect": "fade",
+            "motion": "orbit", "perspectives": True, "style": "satellite", "terrain": False,
+            "labels": False, "overlay": True, "clock": False, "buildings": True,
+            "place_ids": [eiffel["id"], bigben["id"]],
+        })
+        temp_show = created.json() if created.ok else None
+        if temp_show:
+            errors.clear()
+            try:
+                page.goto(f"{base}/show/{temp_show['slug']}?place={eiffel['id']}&interval=12", wait_until="domcontentloaded")
+                page.wait_for_selector(".show-title", timeout=15000)
+                page.wait_for_selector(
+                    ".model-stage.is-visible[data-model-ready='1'][data-model-slug='eiffelturm']",
+                    timeout=45000,
+                )
+                page.keyboard.press("ArrowRight")
+                switched = True
+                try:
+                    page.wait_for_selector(
+                        ".model-stage.is-visible[data-model-ready='1'][data-model-slug='big-ben']",
+                        timeout=45000,
+                    )
+                except Exception:
+                    switched = False
+                check("Modell: Ortswechsel Eiffelturm → Big Ben zeigt neues Modell", switched)
+                if switched:
+                    attrib_next = page.locator(".show-attrib").inner_text()
+                    check("Modell: Attribution wechselt mit zum neuen Modell",
+                          "Daqian Dong" in attrib_next and "CC BY 3.0" in attrib_next, attrib_next[:140])
+            finally:
+                page.request.delete(f"{base}/api/shows/{temp_show['id']}")
+
     # Terrain-Regression: Machu Picchu darf im Orbit nicht schwarz werden (MapLibre-6-Fix)
     if machu:
         errors.clear()
         page.goto(f"{base}/show/geschichte-entdecken?place={machu['id']}&interval=30", wait_until="domcontentloaded")
         page.wait_for_selector(".show-title", timeout=15000)
         page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+        page.keyboard.press("Space")  # Ortswechsel-Timer anhalten; die Kamera läuft weiter
         time.sleep(11)
         shot = shots / "show-machu-orbit.png"
         page.screenshot(path=str(shot))

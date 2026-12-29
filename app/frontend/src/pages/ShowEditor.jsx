@@ -20,7 +20,7 @@ const STYLE_OPTIONS = [
   { value: '3d', label: '3D-Karte', hint: 'Vektor-Karte mit plastischen 3D-Gebäuden, Straßen und Ortsnamen – Wahrzeichen wechseln zusätzlich aufs 3D-Modell.' },
 ]
 
-const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120]
+const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120, 300]
 
 function pickForm(show) {
   return {
@@ -223,7 +223,7 @@ export default function ShowEditor() {
                 className="range"
                 type="range"
                 min={5}
-                max={300}
+                max={600}
                 step={1}
                 value={form.interval}
                 onChange={(e) => setField('interval', Number(e.target.value))}
@@ -240,7 +240,7 @@ export default function ShowEditor() {
                   </button>
                 ))}
               </div>
-              <p className="field-hint">So lange bleibt jeder Ort auf dem Bildschirm, bevor weich zum nächsten gewechselt wird (5–300 s).</p>
+              <p className="field-hint">So lange bleibt jeder Ort auf dem Bildschirm, bevor weich zum nächsten gewechselt wird (5–600 s).</p>
             </div>
 
             <div className="setting">
@@ -258,12 +258,12 @@ export default function ShowEditor() {
                 className="range"
                 type="range"
                 min={0.5}
-                max={10}
+                max={15}
                 step={0.5}
                 value={form.transition}
                 onChange={(e) => setField('transition', Number(e.target.value))}
               />
-              <p className="field-hint">Beim Flug die sichtbare Flugdauer, beim Überblenden die Länge des Schwarz-Effekts.</p>
+              <p className="field-hint">Dauer des Wechsels (0,5–15 s): beim Flug die sichtbare Flugdauer, beim Überblenden die Länge des Schwarz-Effekts. Bei kurzen Intervallen wird sie automatisch begrenzt.</p>
             </div>
 
             <div className="setting">
@@ -317,7 +317,7 @@ export default function ShowEditor() {
               label="Ortsnamen auf der Karte"
               hint={form.style === '3d'
                 ? 'Zeigt Orts-, Stadt- und Gewässernamen auf der 3D-Karte.'
-                : 'Blendet Kartenbeschriftungen über das Satellitenbild (und im 3D-Modell).'}
+                : 'Blendet Kartenbeschriftungen über das Satellitenbild ein.'}
               checked={form.labels}
               onChange={(v) => setField('labels', v)}
               id="show-labels"
@@ -355,7 +355,7 @@ export default function ShowEditor() {
           <section className="panel">
             <div className="panel-head-row">
               <h2 className="panel-title"><Icon name="play" size={17} /> Orte der Show</h2>
-              <span className="count-badge">{playlist.length} Orte · {(playlist.length * form.interval / 60).toFixed(playlist.length * form.interval >= 600 ? 0 : 1).replace('.', ',')} Min pro Runde</span>
+              <span className="count-badge">{playlist.length} {playlist.length === 1 ? 'Ort' : 'Orte'} · {(playlist.length * form.interval / 60).toFixed(playlist.length * form.interval >= 600 ? 0 : 1).replace('.', ',')} Min pro Runde</span>
             </div>
 
             {playlist.length === 0 ? (

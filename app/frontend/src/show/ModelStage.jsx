@@ -543,6 +543,7 @@ const ModelStage = forwardRef(function ModelStage({ onMounted }, ref) {
       className={`model-stage ${visible ? 'is-visible' : ''} ${visible && ready ? 'is-ready' : ''}`}
       data-model-stage={visible ? 'active' : 'idle'}
       data-model-ready={ready ? '1' : '0'}
+      data-model-rendering={rendering ? '1' : '0'}
       data-model-kind={spec?.asset?.type || ''}
       data-model-slug={spec?.place?.slug || ''}
       aria-hidden="true"

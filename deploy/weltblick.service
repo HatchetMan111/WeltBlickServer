@@ -1,6 +1,6 @@
 [Unit]
 Description=WeltBlick – Satelliten-Kunstinstallation & Bildschirmschoner
-Documentation=https://github.com/HatchetMan111/WeltBlick-Proxmox
+Documentation=https://github.com/HatchetMan111/WeltBlickServer
 After=network-online.target
 Wants=network-online.target
 

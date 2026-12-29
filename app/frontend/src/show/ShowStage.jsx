@@ -354,18 +354,23 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
   const modelActiveRef = useRef(false)
   const pendingModelCallsRef = useRef([])
   const [ModelComp, setModelComp] = useState(null)
+  const modelImportRef = useRef(false)
   showRef.current = show
   onReadyRef.current = onReady
   onViewRef.current = onView
 
   // Die Modellbühne (Three.js + R3F + Taj-Code) wird als eigener Chunk geladen,
-  // damit die normale Karten-/Verwaltungsansicht schlank bleibt.
-  useEffect(() => {
-    let alive = true
+  // damit die normale Karten-/Verwaltungsansicht schlank bleibt – und zwar erst,
+  // wenn tatsächlich ein kuratierter Modell-Ort in der Show vorkommt.
+  const loadModelStage = useCallback(() => {
+    if (modelImportRef.current) return
+    modelImportRef.current = true
     import('./ModelStage.jsx')
-      .then((mod) => { if (alive) setModelComp(() => mod.default) })
-      .catch((err) => { console.error('WeltBlick: Modellbühne konnte nicht geladen werden', err) })
-    return () => { alive = false }
+      .then((mod) => { setModelComp(() => mod.default) })
+      .catch((err) => {
+        modelImportRef.current = false
+        console.error('WeltBlick: Modellbühne konnte nicht geladen werden', err)
+      })
   }, [])
 
   const callModel = (fn) => {
@@ -725,10 +730,20 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
       const gen = ++genRef.current
       clearTimers()
       pendingModelCallsRef.current = []
+      // Beim Ortswechsel zuerst wieder die Karten-Attribution zeigen; sobald die
+      // Modellbühne übernimmt, meldet showModel()/driftShot() wieder 'model'.
+      // (Wichtig bei kurzen Intervallen, wenn der erste Shot direkt ein Modell ist:
+      //  showModel() überschreibt 'map' noch im selben Aufruf.)
+      onViewRef.current?.('map')
+
+      // Eine nur vorgeladene (noch nicht sichtbare) Modellbühne stoppen, damit
+      // kein unsichtbarer WebGL-Canvas weiterrendert, wenn der Ort übersprungen wird.
+      if (!modelActiveRef.current) callModel((api) => api.hide(true))
 
       const activeShow = showRef.current || {}
       const intervalSec = Math.max(2, Number(opts.interval) || 20)
       const intervalMs = intervalSec * 1000
+      const requestedTransitionSec = Math.min(Math.max(0.5, Number(opts.transition) || 2), 15)
       const motionOpt = ['orbit', 'zoom', 'still'].includes(opts.motion) ? opts.motion : 'orbit'
       const perspectives = opts.perspectives !== false
       const buildingsEnabled = activeShow.buildings !== false
@@ -737,6 +752,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
         place, motionOpt, perspectives, intervalSec, baseStyle, buildingsEnabled,
       )
       const realAsset = buildingsEnabled ? modelAsset(place) : null
+      if (realAsset) loadModelStage()
       const prevModelActive = modelActiveRef.current
       let effect = opts.effect === 'fly' ? 'fly' : 'fade'
       // Aus einer laufenden Modellbühne heraus immer weich überblenden
@@ -882,7 +898,7 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
 
       if (effect === 'fly') {
         applyShotStyle(shots[0])
-        const transitionMs = Math.min(Math.max(0.5, Number(opts.transition) || 2), 10) * 1000
+        const transitionMs = requestedTransitionSec * 1000
         const flightMs = Math.max(600, Math.min(transitionMs, intervalMs * 0.55))
         setVeil(0, 0)
         map.flyTo({ center, zoom: first.zoom, pitch: first.pitch, bearing: first.bearing, duration: flightMs, curve: 1.35, essential: true })
@@ -904,8 +920,16 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
           }
         }, flightMs + 500)
       } else {
-        // Überblenden: kurz dunkel, auf den ersten Blickwinkel umschalten, weich auftauen, dann Perspektivenfahrt
-        setVeil(1, 0.38)
+        // Überblenden: Dauer kommt aus der Show-Einstellung (auf 45 % des Intervalls begrenzt).
+        // Bei 2 s Standard: 400 ms dunkel, 70 ms halten, 1000 ms auftauen (wie zuvor),
+        // bei längerer Einstellung entsprechend längerer Schwarz-Effekt.
+        const fadeTargetMs = Math.max(500, Math.min(requestedTransitionSec * 1000, intervalMs * 0.45))
+        const fadeOutMs = Math.round(Math.max(180, Math.min(1500, fadeTargetMs * 0.2)))
+        const holdMs = 70
+        const fadeInMs = Math.round(Math.max(280, Math.min(4000, fadeTargetMs * 0.5)))
+        const settleMs = 40
+        const fadeTotalMs = fadeOutMs + holdMs + fadeInMs + settleMs
+        setVeil(1, fadeOutMs / 1000)
         later(() => {
           if (gen !== genRef.current) return
           applyShotStyle(shots[0])
@@ -918,10 +942,10 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
           }
           later(() => {
             if (gen !== genRef.current) return
-            setVeil(0, 0.95)
-            later(() => runSequence(Math.max(1500, intervalMs - 1470)), 1000)
-          }, 70)
-        }, 400)
+            setVeil(0, fadeInMs / 1000)
+            later(() => runSequence(Math.max(1500, intervalMs - fadeTotalMs)), fadeInMs + settleMs)
+          }, holdMs)
+        }, fadeOutMs)
       }
     },
     forceTerrain() {

@@ -1,5 +1,5 @@
 /* WeltBlick Service Worker – App-Shell offline, API & Tiles nie cachen. */
-const CACHE = 'weltblick-shell-v1.4.0';
+const CACHE = 'weltblick-shell-v1.4.1';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -10,12 +10,31 @@ const SHELL = [
   '/icons/apple-touch-icon-180.png',
 ];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url))))
-      .then(() => self.skipWaiting())
+// Beim Installieren neben der festen Shell auch die aktuell von index.html
+// referenzierten (gehashten) JS/CSS-Chunks mitcachen. Sonst wäre die App nach
+// dem allerersten Online-Besuch offline leer, weil der Service Worker die
+// ersten Asset-Requests noch nicht abfängt.
+async function precacheShell() {
+  const cache = await caches.open(CACHE);
+  const urls = new Set(SHELL);
+  try {
+    const response = await fetch('/', { cache: 'no-cache' });
+    if (response.ok) {
+      const copy = response.clone();
+      const html = await response.text();
+      for (const match of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+        urls.add(match[1]);
+      }
+      await cache.put('/', copy);
+    }
+  } catch { /* offline: dann bleibt nur die feste Shell */ }
+  await Promise.allSettled(
+    [...urls].filter((url) => url !== '/').map((url) => cache.add(url))
   );
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

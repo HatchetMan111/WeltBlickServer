@@ -150,19 +150,18 @@ async def search_nominatim(query: str, limit: int = 6) -> list[dict]:
     cached = _cache_get(key)
     if cached is not None:
         return cached
-    try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
-            resp = await client.get(
-                f"{NOMINATIM}/search",
-                params={
-                    "q": q, "format": "jsonv2", "addressdetails": 1, "limit": limit,
-                    "accept-language": "de", "featuretype": "settlement,landmark",
-                },
-            )
-            resp.raise_for_status()
-            rows = resp.json()
-    except (httpx.HTTPError, ValueError):
-        return []
+    # Fehler absichtlich weiterreichen: der Endpunkt meldet remote_error,
+    # damit die Verwaltung zwischen „kein Treffer“ und „OSM nicht erreichbar“ unterscheiden kann.
+    async with httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
+        resp = await client.get(
+            f"{NOMINATIM}/search",
+            params={
+                "q": q, "format": "jsonv2", "addressdetails": 1, "limit": limit,
+                "accept-language": "de", "featuretype": "settlement,landmark",
+            },
+        )
+        resp.raise_for_status()
+        rows = resp.json()
     results: list[dict] = []
     if not isinstance(rows, list):
         return results
