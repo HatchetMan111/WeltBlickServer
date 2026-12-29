@@ -401,8 +401,32 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   `{"status":"ok","app":"weltblick","version":"1.4.0"}`, `onboot: 1`. Vorschaubilder:
   `preview-model.webp` (Taj 3D), `preview-eiffel.webp`, `preview-christus.webp` neu;
   `preview.png`/`preview-mobile.png` von der Live-Instanz.
-- **Veröffentlichter GitHub-One-Liner:** Test folgt nach Anlage des öffentlichen Repos
-  (`HatchetMan111/WeltBlickServer`) und wird hier mit Datum/Commit/Exit-Code nachgetragen.
+- **v1.4.1 (29.12.2026, Commit `4dbca52`, öffentliches Repo
+  `https://github.com/HatchetMan111/WeltBlickServer`):** Bugfix-Release – Modellwechsel blendet
+  die Attribution korrekt um (Eiffelturm → Big Ben), die Modellbühne lädt erst bei tatsächlichem
+  Modell-Ort (kleinerer Start-Chunk), Übergangsdauer 0,5–15 s wird bei Überblenden und Flug
+  tatsächlich beachtet (bei kurzen Intervallen automatisch begrenzt), Schnellwahl im Show-Editor
+  mit 15/30/45/60/90/120/300 s, Leertaste kapert keine fokussierten Schaltflächen mehr,
+  Orts-/Show-Bearbeitung lehnt reine Leerzeichen-Namen ab und ignoriert `null`-Werte,
+  `/models/{name}` liefert korrekten MIME-Typ bzw. JSON-404, Offline-Suche meldet nicht
+  erreichbares OpenStreetMap. Lokal: pytest **20/20**, Mock-Harness **64/64**, Playwright
+  **274/274** (inkl. neuer Checks für Übergangsdauer, Modellwechsel-Attribution und
+  Leertaste).
+  **Live-Test des veröffentlichten GitHub-One-Liners (29.12.2026, ProxSmartHome 10.120.1.11):**
+  Frisch-Installation exakt mit dem README-Einzeiler (`CTID=113 CPU=2 RAM=2048 DISK=6 … --non-interactive`,
+  `raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh`) → **Exit 0**;
+  CT **113** `weltblick` @ **10.120.1.241:8797** (DHCP), Storage `local` (dir, 6 GB; `local-lvm`
+  mit 83 % Belegung → Reserve-Regel), Debian-13-Template, `unprivileged: 1`, `onboot: 1`,
+  `features: nesting=1,keyctl=1`. Service `active`; `/health` =
+  `{"status":"ok","app":"weltblick","version":"1.4.1"}`; `/api/meta` = 10 Shows / 89 Orte;
+  `/models/eiffel-tower.glb` = `200 model/gltf-binary` (3,1 MB), `/models/nope.glb` =
+  `404 application/json`, `/sw.js` und `/manifest.webmanifest` = `200`. **Reboot-Test:**
+  `pct reboot 113` → Service wieder `active`, IP unverändert, `/health` 1.4.1, `onboot: 1`.
+  **Update-Test:** `--update` über denselben veröffentlichten Einzeiler → **Exit 0**, `.env`
+  byte-identisch (SHA-256 `005218b5…`), Daten erhalten, Service + Health grün; `--status` findet
+  Container 113 automatisch und meldet HTTP 200. **UI-Check live per SSH-Tunnel**
+  (`http://localhost:18113`) → **274/274 grün** (inkl. PWA/Offline, Taj-Bühne, Eiffelturm-GLB,
+  Modellwechsel Big Ben, Machu-Picchu-Terrain, Admin-Abläufe).
 
 ## Bekannte Stolpersteine
 
