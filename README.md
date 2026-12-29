@@ -392,7 +392,7 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Satellit/3D-Karte/Google 3D, Google-Key speichern/maskiert anzeigen/entfernen, 3D-Gebäude-Schalter,
   Intervall setzen, speichern, öffentliche Show, löschen), Übergangsdauer (Überblenden/Flug),
   Modellwechsel Eiffelturm → Big Ben (Attribution schaltet mit um) und Leertaste auf fokussierten
-  Schaltflächen. **Aktueller Stand: 295/295 Checks grün** (lokal; Live-Nachweis folgt unten).
+  Schaltflächen. **Aktueller Stand: 295/295 Checks grün** (lokal und live).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -531,8 +531,19 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   - **Tests:** pytest **23/23** (u. a. Settings-Maskierung, Key-Exposition nur für `google3d`,
     Intervallgrenzen 900, v2→v3-Migration), Mock-Harness **64/64**, Playwright **295/295** lokal
     (inkl. Google-3D-Fallback, Bühnen-Anfrage mit Test-Key, Key-Panel im Editor).
-  - **kommendes Live-Update:** CT 113 (`10.120.1.241:8797`) wird nach dem Push per `--update`
-    aktualisiert; Ergebnisse werden hier ergänzt.
+  - **Live-Update auf CT 113 (`10.120.1.241:8797`):** per veröffentlichtem GitHub-One-Liner
+    `--update --id 113 --non-interactive` → **Exit 0**, Daten und `.env` erhalten, Build in 3 s.
+    `/health` = `{"status":"ok","app":"weltblick","version":"1.5.0"}`, `/api/meta` = 10 Shows /
+    89 Orte / `google3d_configured: false`; `/api/settings` liefert nur
+    `{"google3d":{"configured":false,"key_hint":null}}` (kein Klartext-Key), `/api/show/weltreise`
+    ohne `google3d`-Block; `/sw.js` = `weltblick-shell-v1.5.0`, `/draco/draco_decoder.wasm` und
+    `/draco/draco_decoder.js` = `200`. Die bestehenden Beispiel-Shows wurden per v2→v3-Migration
+    auf die längeren Intervalle angehoben (Weltreise/Städte/Geschichte/Küsten/Berge/Wahrzeichen 60 s,
+    Naturwunder/Wüste/Wasser 55 s, Der ganze Planet 45 s). **UI-Check live per SSH-Tunnel**
+    (`http://localhost:18113`) → **295/295 grün** (inkl. Google-3D-Fallback ohne Key, Test-Key-
+    Kachelanfrage mit Abbruch-Fallback, Key-Panel im Editor, PWA/Offline, Modelle, Terrain, Admin).
+    **Reboot-Test:** `pct reboot 113` → Service wieder `active`, `/health` 1.5.0. Ein echter
+    Google-Kachel-Durchlauf mit gültigem Key bleibt mangels Key offen.
 
 ## Bekannte Stolpersteine
 
