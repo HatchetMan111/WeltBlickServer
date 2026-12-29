@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import mimetypes
 import os
+import re
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -21,7 +22,8 @@ import db
 import geocode
 from catalog import CATEGORIES, CATEGORY_KEYS
 
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.5.0"
+GOOGLE_KEY_META = "google_maps_api_key"
 BASE_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = Path(os.environ.get("WELTBLICK_DIST", str(BASE_DIR / "app" / "frontend" / "dist")))
 
@@ -109,7 +111,7 @@ class FromUrlIn(BaseModel):
 class ShowSettings(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=400)
-    interval: int = Field(default=30, ge=5, le=600)
+    interval: int = Field(default=45, ge=5, le=900)
     transition: float = Field(default=2.0, ge=0.5, le=15)
     shuffle: bool = False
     motion: Literal["orbit", "zoom", "still"] = "orbit"
@@ -120,7 +122,7 @@ class ShowSettings(BaseModel):
     clock: bool = True
     perspectives: bool = True
     buildings: bool = True
-    style: Literal["satellite", "3d"] = "satellite"
+    style: Literal["satellite", "3d", "google3d"] = "satellite"
     place_ids: list[int] = Field(default_factory=list)
 
     @field_validator("name")
@@ -144,7 +146,7 @@ class ShowCreate(ShowSettings):
 class ShowUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=400)
-    interval: int | None = Field(default=None, ge=5, le=600)
+    interval: int | None = Field(default=None, ge=5, le=900)
     transition: float | None = Field(default=None, ge=0.5, le=15)
     shuffle: bool | None = None
     motion: Literal["orbit", "zoom", "still"] | None = None
@@ -155,7 +157,7 @@ class ShowUpdate(BaseModel):
     clock: bool | None = None
     perspectives: bool | None = None
     buildings: bool | None = None
-    style: Literal["satellite", "3d"] | None = None
+    style: Literal["satellite", "3d", "google3d"] | None = None
     place_ids: list[int] | None = None
 
     @field_validator("name")
@@ -172,6 +174,20 @@ class ShowUpdate(BaseModel):
     @classmethod
     def _strip(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
+
+
+class GoogleKeyIn(BaseModel):
+    api_key: str = Field(min_length=8, max_length=200)
+
+    @field_validator("api_key")
+    @classmethod
+    def _key(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("API-Key darf nicht leer sein.")
+        if not re.fullmatch(r"[A-Za-z0-9_\-]+", value):
+            raise ValueError("API-Key enthält ungültige Zeichen.")
+        return value
 
 
 class GeocodeOut(BaseModel):
@@ -194,6 +210,17 @@ def _fetch_show_detail(conn: sqlite3.Connection, show_id: int) -> dict | None:
     data["place_ids"] = [p["id"] for p in places]
     data["places"] = places
     return data
+
+
+def _mask_key(key: str | None) -> str | None:
+    if not key:
+        return None
+    return f"…{key[-4:]}" if len(key) > 4 else "…"
+
+
+def _google_settings(conn: sqlite3.Connection) -> dict:
+    key = db.get_meta(conn, GOOGLE_KEY_META)
+    return {"configured": bool(key), "key_hint": _mask_key(key)}
 
 
 def _clean_place_ids(conn: sqlite3.Connection, place_ids: list[int]) -> list[int]:
@@ -236,9 +263,49 @@ def meta() -> dict:
     try:
         places = conn.execute("SELECT COUNT(*) AS c FROM places").fetchone()["c"]
         shows = conn.execute("SELECT COUNT(*) AS c FROM shows").fetchone()["c"]
+        google_key = db.get_meta(conn, GOOGLE_KEY_META)
     finally:
         conn.close()
-    return {"app": "weltblick", "version": APP_VERSION, "places": places, "shows": shows}
+    return {
+        "app": "weltblick",
+        "version": APP_VERSION,
+        "places": places,
+        "shows": shows,
+        "google3d_configured": bool(google_key),
+    }
+
+
+# ── Einstellungen (optionaler Google-3D-Zugang) ──────────────────────────────
+
+@app.get("/api/settings")
+def get_settings() -> dict:
+    conn = _open()
+    try:
+        return {"google3d": _google_settings(conn)}
+    finally:
+        conn.close()
+
+
+@app.put("/api/settings/google3d")
+def set_google_settings(payload: GoogleKeyIn) -> dict:
+    conn = _open()
+    try:
+        db.set_meta(conn, GOOGLE_KEY_META, payload.api_key)
+        conn.commit()
+        return {"google3d": _google_settings(conn)}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/settings/google3d")
+def delete_google_settings() -> dict:
+    conn = _open()
+    try:
+        db.delete_meta(conn, GOOGLE_KEY_META)
+        conn.commit()
+        return {"google3d": _google_settings(conn)}
+    finally:
+        conn.close()
 
 
 @app.get("/api/categories")
@@ -549,15 +616,21 @@ def public_show(slug: str) -> dict:
             raise HTTPException(status_code=404, detail="Show nicht gefunden.")
         places = db.get_show_places(conn, row["id"])
         show = db.row_to_show(row, place_count=len(places))
+        google_key = db.get_meta(conn, GOOGLE_KEY_META) if show.get("style") == "google3d" else None
     finally:
         conn.close()
-    return {
+    payload = {
         "show": show,
         "places": places,
         "version": APP_VERSION,
         "server_time": db.now_iso(),
         "categories": CATEGORIES,
     }
+    if show.get("style") == "google3d":
+        # Der Key wird nur für Shows im Google-3D-Stil ausgeliefert, damit der
+        # Browser die Kacheln direkt bei Google anfordern kann.
+        payload["google3d"] = {"api_key": google_key or None}
+    return payload
 
 
 # ── Statische Dateien / PWA / SPA-Fallback ───────────────────────────────────

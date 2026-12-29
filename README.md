@@ -3,19 +3,22 @@
 ![Vorschaubild der WeltBlick-Web-UI](docs/preview.png)
 
 **WeltBlick** verwandelt jeden Bildschirm in ein Fenster zur Welt: Ausgewählte Orte werden als
-ruhige Satellitenflüge, als plastische **3D-Karte** mit 3D-Terrain oder als **echte 3D-Modelle**
-frei lizenzierter Wahrzeichen (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …) angezeigt –
-endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort wird dabei aus **mehreren Perspektiven**
-gezeigt (Weitwinkel → ruhiger Rundumblick mit ca. 8°/s → Detail), damit man Landschaft und Bauwerk
-von allen Seiten gut erkennt. Kuratierte Wahrzeichen werden als plastische 3D-Modelle langsam
-umkreist; alle übrigen Bauwerke mit guter OpenStreetMap-Geometrie wechseln für die Nahansicht auf
-die 3D-Karte. Die Orte stellst du aus einem kuratierten Katalog zusammen oder fügst eigene per
-Google-Maps-Link, Suche oder Koordinaten hinzu. Pro Show legst du fest, **wie oft gewechselt wird**
-(5–600 Sekunden, Standard 45 s), ob Satellit oder 3D-Karte, wie der Übergang aussieht und wie sich
-die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
+ruhige Satellitenflüge, als plastische **3D-Karte** mit 3D-Terrain, als **echte 3D-Modelle**
+frei lizenzierter Wahrzeichen (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …) oder –
+optional mit eigenem Google-API-Key – als fotorealistische **Google-3D-Umgebung**
+(Photorealistic 3D Tiles) angezeigt – endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort
+wird dabei aus **mehreren Perspektiven** gezeigt (Weitwinkel → ruhiger Rundumblick mit ca. 8°/s →
+Detail), damit man Landschaft und Bauwerk von allen Seiten gut erkennt. Kuratierte Wahrzeichen
+werden als plastische 3D-Modelle langsam umkreist; alle übrigen Bauwerke mit guter
+OpenStreetMap-Geometrie wechseln für die Nahansicht auf die 3D-Karte. Die Orte stellst du aus
+einem kuratierten Katalog zusammen oder fügst eigene per Google-Maps-Link, Suche oder Koordinaten
+hinzu. Pro Show legst du fest, **wie oft gewechselt wird** (5–900 Sekunden, Standard 45 s; die
+Beispiel-Shows laufen mit 45–60 s), ob Satellit, 3D-Karte oder Google 3D, wie der Übergang
+aussieht und wie sich die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
 
 Läuft als schlanker **LXC-Container** auf Proxmox VE (FastAPI + React/Vite + SQLite + Three.js,
-eigener systemd-Service, keine Docker-Abhängigkeit, keine Cloud, keine Google-API-Schlüssel).
+eigener systemd-Service, keine Docker-Abhängigkeit). Ohne eigenen Google-API-Key läuft alles
+lokal mit freien Kartenquellen; der Google-3D-Stil ist eine optionale Zusatzansicht.
 
 | Show-Ansicht (Vollbild) | Mobil |
 |---|---|
@@ -62,14 +65,17 @@ Nach der Installation:
 - **Shows:** Zehn vorkonfigurierte Beispiel-Shows (Weltreise, Naturwunder, Städte der Welt,
   Geschichte entdecken, Küsten & Inseln, Berge & Vulkane, Architektur & Wahrzeichen, Wüste & Eis,
   Wasserwelten, Der ganze Planet) und beliebig viele eigene Playlists; pro Show einstellbar:
-  - **Wechsel-Intervall** 5–600 s (Schieberegler + Schnellwahl 15/30/45/60/90/120/300 s;
-    Standard 45 s bei „Weltreise“, 40 s bei „Naturwunder“)
+  - **Wechsel-Intervall** 5–900 s (Schieberegler + Schnellwahl 15/30/45/60/90/120/180/300/600 s;
+    neue Shows starten mit 45 s; die Beispiel-Shows laufen mit 45–60 s: „Weltreise“ 60 s,
+    „Naturwunder“ 55 s, „Der ganze Planet“ 45 s, übrige 55–60 s)
   - **Mehrere Perspektiven pro Ort:** Weitwinkel (Kontext) → **ruhiger Rundumblick** (alle Seiten
     in 3D) → Detail (nah); Drehgeschwindigkeit ca. 8°/s (bei 45 s rund 200°, bei 60 s 270°, ab 80 s
     voller 360°-Kreis), unter 14 s oder bei „Ruhig“ nur eine Perspektive
-  - **Kartenstil:** **Satellit** (echte Luftaufnahmen von Esri + 3D-Terrain) oder **3D-Karte**
+  - **Kartenstil:** **Satellit** (echte Luftaufnahmen von Esri + 3D-Terrain), **3D-Karte**
     (Vektorkarte von OpenFreeMap mit plastisch extrudierten Gebäuden, Straßen, Flüssen, Parks und
-    Ortsnamen – wirkt wie ein Stadtmodell)
+    Ortsnamen – wirkt wie ein Stadtmodell) oder **Google 3D** (optionale fotorealistische
+    Photorealistic 3D Tiles von Google mit eigenem API-Key; ohne Key oder bei Fehlern automatisch
+    Satellit als Fallback, siehe [Google 3D](#google-3d-optional))
   - **3D-Gebäude & 3D-Modelle:** Kuratierte, frei lizenzierte **3D-Modelle** für Taj Mahal,
     Eiffelturm, Kolosseum, Akropolis, Chichén Itzá, Freiheitsstatue, Big Ben, Golden Gate Bridge
     und Christusstatue (GLB von Poly Pizza bzw. prozeduraler Taj Mahal, Three.js-Bühne mit
@@ -85,7 +91,9 @@ Nach der Installation:
   - **3D-Terrain**, Karten-Labels, Titel/Beschreibung (Overlay), Ortszeit
   - Reihenfolge der Orte (hoch/runter), Duplizieren, Löschen
 - **Show-Seite (Vollbild/Stream):** Satellit oder 3D-Karte + 3D-Terrain über MapLibre, davor eine
-  eigene **3D-Modellbühne** (Three.js / React Three Fiber) für die kuratierten Wahrzeichen; langsame
+  eigene **3D-Modellbühne** (Three.js / React Three Fiber) für die kuratierten Wahrzeichen – oder
+  optional die **Google-3D-Bühne** (`3d-tiles-renderer`, Photorealistic 3D Tiles) mit
+  API-Key; langsame
   Kamera mit mehreren Blickwinkeln pro Ort (ruhiger Rundumblick, ca. 8°/s), großer Titel + lesbare
   Beschreibung, Fortschrittsbalken, Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm
   bleibt wach, wo der Browser es erlaubt).
@@ -145,9 +153,62 @@ Neuschwanstein, Kölner Dom, Brandenburger Tor, Tower Bridge, Sydney Opera, Burj
 Stadt, Teotihuacán und alle Städte bleibt die bisherige **OSM-3D-Nahansicht** auf der 3D-Karte aktiv
 (Marmor-/Elfenbein-Palette, getunte Presets in `models.js`). Für diese Orte gab es auf Poly Pizza
 kein überzeugendes frei lizenziertes Modell (nur generische Kathedralen/Burgen bzw. „Shrine“ statt
-Taj Mahal); Google Photorealistic 3D Tiles wären wegen Abrechnungskonto, CesiumJS-Pflicht und
-EEA-Sperre (seit Juli 2025 HTTP 403) keine freie Lösung, Sketchfab-Downloads brauchen einen Login.
-Details und geprüfte Quellen stehen in `CREDITS.md`.
+Taj Mahal); Sketchfab-Downloads brauchen einen Login. Details und geprüfte Quellen stehen in
+`CREDITS.md`. Wer eine fotorealistische Umgebung für diese und alle anderen Orte möchte, kann
+zusätzlich den optionalen Kartenstil **Google 3D** mit eigenem Google-API-Key nutzen.
+
+### Google 3D (optional)
+
+Der dritte Kartenstil **Google 3D** zeigt den Ort als fotorealistische 3D-Umgebung mit
+**Google Photorealistic 3D Tiles** – Häuser, Straßen, Bäume und Gelände als echte 3D-Kacheln.
+WeltBlick rendert sie im Browser über `3d-tiles-renderer` + Three.js (eigener, nachgeladener
+Chunk `GoogleStage.jsx`, inkl. lokalem Draco-Decoder unter `/draco/`). Die Kamera umkreist den Ort
+in der für die Show gewählten Bewegung (Orbit / Sanfter Zoom / Ruhig). Google 3D ist eine
+**optionale Zusatzansicht** und standardmäßig nicht aktiv:
+
+1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt wählen bzw.
+   anlegen und die **Map Tiles API** aktivieren (Abrechnungskonto erforderlich; Google berechnet
+   Kachel-Abrufe gemäß den aktuellen Map-Tiles-Preisen/Freikontingent).
+2. Einen **API-Key** erstellen und nach Möglichkeit auf die **Map Tiles API** sowie per
+   **HTTP-Referrer** auf die Adresse deiner WeltBlick-Instanz beschränken
+   (z. B. `http://10.120.1.241:8797/*`; ohne HTTPS ist der Referrer bei manchen Browsern
+   eingeschränkt – siehe Hinweise unten).
+3. In WeltBlick eine Show öffnen (bzw. neu anlegen), unter **Kartenstil** „Google 3D“ wählen und
+   im Feld **Google-3D-Zugang** den Key eintragen und speichern. Der Key wird serverseitig in der
+   SQLite-Datenbank (`meta`-Tabelle) gespeichert; die Verwaltung zeigt nur „Key gespeichert (…abcd)“
+   und niemals den vollständigen Key. Ein bereits gespeicherter Key kann jederzeit wieder entfernt
+   oder durch einen neuen ersetzt werden.
+4. Show speichern und öffnen – die Show-Seite bekommt den Key nur dann vom Server, wenn ihre Show
+   den Stil `google3d` nutzt, und lädt die Kacheln direkt beim Browser von Google.
+
+**Fallback & Verhalten:** Ohne gespeicherten Key bleibt die Show-Seite im Satellit-Stil (der
+Google-3D-Schalter ist dann wirkungslos und der Editor weist darauf hin). Schlägt das Laden der
+Google-Kacheln fehl (ungültiger/gesperrter Key, HTTP 403, kein Internet, Timeout > 25 s), blendet
+die Bühne aus und die Show läuft automatisch als Satellit weiter – mit einem Hinweis in der
+Browser-Konsole, ohne hängenden schwarzen Bildschirm. Google-Kacheln werden nicht vom Service
+Worker gecacht (Online-Pflicht); die eingeblendete Attribution nennt „Google Photorealistic 3D
+Tiles“ bzw. den von Google gelieferten Copyright-Text.
+
+**Wichtig zu wissen:**
+
+- **Der Key ist im Browser sichtbar:** Weil die Kacheln direkt vom Browser bei Google angefragt
+  werden (Map Tiles API verlangt den Key in der Anfrage), erhält jede Show-Seite im Stil
+  „Google 3D“ den Key über `/api/show/<slug>`. Die Verwaltungs-API (`/api/settings`,
+  `/api/meta`, `/api/shows`) gibt ihn nie heraus. Wer eine `google3d`-Show aufrufen kann, kann den
+  Key daher technisch auslesen – beschränke ihn unbedingt auf die Map Tiles API und deine
+  WeltBlick-Adresse und nutze ein eigenes Projekt mit Kostenlimits/Abrechnungsalarmen.
+- **Speicherung:** Der Key liegt im Klartext in `/opt/weltblick/data/weltblick.db` (Rechte des
+  Dienstusers `weltblick`); Proxmox-Snapshots/Backups des Containers enthalten ihn. Ein Update
+  überschreibt die Datenbank nicht.
+- **Verfügbarkeit:** Google Photorealistic 3D Tiles sind nicht in allen Ländern/Abrechnungskonten
+  verfügbar (für EEA-Abrechnungskonten meldet Google seit Juli 2025 HTTP 403). In diesem Fall
+  bleibt der Satellit-Fallback aktiv; die übrigen Kartenstile und 3D-Modelle sind davon unberührt.
+- **Datenschutz:** Bei Nutzung von Google 3D kontaktiert der Browser Google-Server
+  (`tile.googleapis.com`, `tile.gstatic.com` o. ä.) und übermittelt dabei den Key sowie die
+  IP-Adresse. Ohne Google-3D-Shows finden keine Verbindungen zu Google-Tile-Servern statt.
+- **Ressourcen:** Google-3D-WebGL benötigt einen aktuellen Browser mit WebGL2 und ist auf
+  Software-Renderern (Headless/SwiftShader) deutlich langsamer; die Bühne wird wie die
+  Modellbühne erst bei Bedarf geladen.
 
 ### Bildschirm-Modus / „Stream“
 
@@ -170,7 +231,7 @@ Die Show ist einfach eine URL – kein Abo, keine App:
 | `Maus/Touch` | Steuerung einblenden |
 
 **URL-Parameter für die Show-Seite:** `?interval=30` (Wechsel-Intervall in Sekunden überschreiben,
-5–600), `?kiosk=1` (Tastatur-Hinweise ausblenden), `?place=<Orts-ID>` (mit einem bestimmten Ort
+5–900), `?kiosk=1` (Tastatur-Hinweise ausblenden), `?place=<Orts-ID>` (mit einem bestimmten Ort
 starten). Die Show-Seite ist für die Steuerung ausgelegt; die Karte selbst ist nicht per
 Maus/Pinch verschiebbar, damit nichts versehentlich die Komposition verlässt.
 
@@ -211,10 +272,12 @@ beides nicht. Für ein Backup reicht ein Proxmox-Snapshot des Containers oder `v
 ## Offline-Verhalten & PWA
 
 - **Online-only für Karten & Daten:** Satellitenkacheln (Esri), Terrain (AWS/Mapzen),
-  Vektorkacheln/Gebäude (OpenFreeMap) und Ortsdaten kommen aus dem Netz; die App ist daher bewusst
-  online-only.
+  Vektorkacheln/Gebäude (OpenFreeMap), optionale Google-3D-Kacheln und Ortsdaten kommen aus dem
+  Netz; die App ist daher bewusst online-only.
 - **App-Shell offline:** Der Service Worker cached die Shell (HTML/JS/CSS/Icons) und lädt
-  `/assets/`-Chunks sowie bereits besuchte `/models/*.glb` in den Runtime-Cache. Nach einem
+  `/assets/`-Chunks, `/draco/`-Decoder sowie bereits besuchte `/models/*.glb` in den
+  Runtime-Cache. Google-Kacheln werden nicht gecacht (fremde Domain, nur online); schlägt ihr
+  Laden offline fehl, greift der Satellit-Fallback. Nach einem
   Online-Besuch zeigt die App offline eine klare Meldung („Keine Verbindung zum Server.“ /
   „Keine Verbindung zur Show“ mit „Erneut versuchen“) statt einer weißen Seite.
   Getestet in Playwright (`context.set_offline(True)`).
@@ -239,9 +302,10 @@ WeltBlickServer/
 │   ├── src/pages/                # Dashboard, Orte, Shows, Show-Editor, Show (Vollbild)
 │   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, Shot-Sequenzen
 │   ├── src/show/ModelStage.jsx   # 3D-Modellbühne: GLB-Loader/Merge + prozeduraler Taj Mahal, Kamera-Orbit
+│   ├── src/show/GoogleStage.jsx  # optionale Google-3D-Bühne (Photorealistic 3D Tiles, 3d-tiles-renderer)
 │   ├── src/show/models.js        # OSM-3D-Presets + kuratierte 3D-Modelle, Lizenzen, Kameraposen
 │   ├── src/show/taj/             # MIT-Ausschnitt „Open Taj Mahal 3D“ (prozedurale Geometrie/Texturen)
-│   └── public/                   # Manifest, Service Worker, Icons, models/*.glb + CREDITS.md
+│   └── public/                   # Manifest, Service Worker, Icons, draco/*, models/*.glb + CREDITS.md
 ├── harness/                      # Tests: test_api.py, ui_check.py, run.sh, verify_catalog.py
 ├── docs/                         # Vorschaubilder
 └── LICENSE                       # MIT
@@ -249,12 +313,17 @@ WeltBlickServer/
 
 - **Backend:** FastAPI (Python 3), SQLite (WAL), `httpx` für Nominatim/Google-Shortlink-Auflösung.
   Endpunkte u. a. `/health`, `/api/places`, `/api/places/from-url`, `/api/geocode`, `/api/shows`,
-  `/api/show/<slug>`.
+  `/api/show/<slug>`, `/api/meta`, `/api/settings` (`GET` liefert nur `configured`/`key_hint`,
+  `PUT`/`DELETE /api/settings/google3d` speichert/entfernt den Google-Key). `/api/show/<slug>`
+  liefert den Key ausschließlich für Shows mit `style: "google3d"` aus.
 - **Frontend:** React 19, React Router, Vite 8, MapLibre GL JS 6 (ESM; Worker wird über
   `setWorkerUrl` aus dem Vite-Build geladen). Für die 3D-Modellbühne: Three.js 0.185.1,
   @react-three/fiber 9.8.2 und @react-three/drei 10.7.9. Die Bühne wird per dynamischem Import als
   eigener Vite-Chunk geladen (~1,05 MB, gzip ~282 KB) und erst beim ersten Modell-Ort initialisiert.
-  Keine UI-Bibliothek, kein Tracking, keine externen Fonts.
+  Für Google 3D: `3d-tiles-renderer` 0.5.5 (`TilesRenderer`, `GoogleCloudAuthPlugin`,
+  `ReorientationPlugin`, `TilesFadePlugin`, `GLTFExtensionsPlugin` + `DRACOLoader`) in einem
+  eigenen, lazy geladenen Chunk (`GoogleStage`, ~122 KB gzip ~38 KB), nur bei `google3d`-Shows mit
+  Key. Keine UI-Bibliothek, kein Tracking, keine externen Fonts.
 - **3D-Modelle:** GLB-Dateien liegen unter `app/frontend/public/models/` (zusammen ~10 MB) und
   werden über `/models/<name>.glb` mit `Content-Type: model/gltf-binary` ausgeliefert. Beim Laden
   werden Poly-Pizza-Exporte mit hunderten Einzelmeshes je Material/Attributen zusammengeführt, auf
@@ -267,23 +336,32 @@ WeltBlickServer/
 - **Karten:** Satellit © Esri, Maxar, Earthstar Geographics; Labels © Esri; 3D-Karte:
   OpenFreeMap / OpenMapTiles © OpenStreetMap-Mitwirkende (Gebäude mit `render_height` und
   `render_min_height` als `fill-extrusion`); Höhe: AWS Terrain Tiles / Mapzen (Terrarium).
-  Attribution wird auf der Show-Seite eingeblendet. Kein Google-API-Key nötig;
-  „Google-Maps-Places“ werden als Links/Koordinaten importiert. Eigene Kachel-URLs können beim
-  Build über `VITE_IMAGERY_URL`, `VITE_LABELS_URL`, `VITE_DEM_URL`, `VITE_OSM_TILES_URL` gesetzt
-  werden.
+  Attribution wird auf der Show-Seite eingeblendet. Ohne den optionalen Stil „Google 3D“ ist kein
+  Google-API-Key nötig; „Google-Maps-Places“ werden als Links/Koordinaten importiert. Eigene
+  Kachel-URLs können beim Build über `VITE_IMAGERY_URL`, `VITE_LABELS_URL`, `VITE_DEM_URL`,
+  `VITE_OSM_TILES_URL` gesetzt werden.
+- **Google 3D:** `GoogleStage.jsx` registriert `GoogleCloudAuthPlugin` (Session/Token, Key als
+  `key`-Parameter), `GLTFExtensionsPlugin` mit lokalem `DRACOLoader` (`/draco/`),
+  `TilesFadePlugin` und `ReorientationPlugin` (Ortskoordinaten → Ursprung; X westlich, Z nördlich,
+  Y oben). Pro Ort wird eine ruhige Kamerafahrt (Orbit/Zoom/Ruhig) aus Zoom/Pitch/Bearing
+  abgeleitet; die Szene rendert nur bei sichtbarer Bühne. Fehler beim Root-Tileset oder
+  Auth-/Kachelfehler (HTTP 400/401/403/404, Timeout 25 s) melden `ShowStage` den Fallback auf
+  Satellit. Der Draco-Decoder (drei Dateien, ~760 KB) liegt unter `public/draco/`.
 - **Sicherheit:** Keine Authentifizierung – gedacht für das eigene LAN. Port 8797 nicht ins
   Internet freigeben. Der Google-Link-Import kontaktiert nur Google-Hosts (kein SSRF) und
-  Nominatim wird nur auf Nutzeraktion angefragt.
+  Nominatim wird nur auf Nutzeraktion angefragt. Der optionale Google-Key wird nur maskiert in der
+  Verwaltung angezeigt und nur an Zuschauer von `google3d`-Shows ausgeliefert (technisch im Browser
+  sichtbar, siehe [Google 3D](#google-3d-optional)); er liegt im Klartext in der SQLite-Datenbank.
 
 ## Tests & Verifikation
 
 Alles ohne Proxmox lauffähig:
 
 ```bash
-# Backend-/API-/Parser-Tests (15 Tests, ohne Netz)
+# Backend-/API-/Parser-Tests (23 Tests, ohne Netz)
 .venv/bin/python -m pytest harness/test_api.py -q      # oder: pip install pytest
 
-# Mock-PVE-Harness für den Installer (63 Checks, ohne Proxmox)
+# Mock-PVE-Harness für den Installer (64 Checks, ohne Proxmox)
 bash harness/run.sh
 
 # Syntax & Lint
@@ -307,11 +385,14 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   `weltreise`: prozedurale Bühne wird sichtbar/ready, Modell-Attribution MIT, helle Aufnahme;
   Eiffelturm in `wahrzeichen-der-welt` mit kurzem Intervall: GLB lokal per HTTP 200 geladen,
   Urheber-/CC-BY-Attribution, helle Aufnahme), **Terrain-Regression** (Machu-Picchu-Orbit bleibt
-  sichtbar, kein schwarzer Canvas) sowie Admin-Abläufe (Ort anlegen/bearbeiten/löschen,
-  Google-Link-Import, Show anlegen, Orte wählen, Kartenstil Satellit/3D-Karte, 3D-Gebäude-Schalter,
-  Intervall setzen, speichern, öffentliche Show, löschen) sowie Übergangsdauer (Überblenden/Flug),
+  sichtbar, kein schwarzer Canvas), **Google 3D** (Fallback ohne Key auf Satellit; mit Test-Key
+  wird die Bühne sichtbar geladen, fordert Kacheln mit `key=…` an und fällt bei abgebrochenen
+  Kachel-Requests wieder auf Satellit zurück – ohne echten Google-Key), **Admin-Abläufe**
+  (Ort anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen, Kartenstil
+  Satellit/3D-Karte/Google 3D, Google-Key speichern/maskiert anzeigen/entfernen, 3D-Gebäude-Schalter,
+  Intervall setzen, speichern, öffentliche Show, löschen), Übergangsdauer (Überblenden/Flug),
   Modellwechsel Eiffelturm → Big Ben (Attribution schaltet mit um) und Leertaste auf fokussierten
-  Schaltflächen. **Aktueller Stand: 274/274 Checks grün** (lokal und live).
+  Schaltflächen. **Aktueller Stand: 295/295 Checks grün** (lokal; Live-Nachweis folgt unten).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -428,6 +509,31 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   (`http://localhost:18113`) → **274/274 grün** (inkl. PWA/Offline, Taj-Bühne, Eiffelturm-GLB,
   Modellwechsel Big Ben, Machu-Picchu-Terrain, Admin-Abläufe).
 
+- **v1.5.0 (29.12.2026):** „Etwas länger“ + optionale echte 3D-Ansicht.
+  - **Längere Verweildauer:** Wechsel-Intervall jetzt **5–900 s** (vorher 600), Schnellwahl
+    15/30/45/60/90/120/180/300/600 s, neue Shows starten mit 45 s. Die Beispiel-Shows laufen
+    länger: Weltreise/Städte/Geschichte/Küsten/Berge/Wahrzeichen 60 s, Naturwunder/Wüste/Wasser 55 s,
+    Der ganze Planet 45 s (vorher 30–45 s). Bestehende Installationen werden per Migration v2→v3
+    nur dann angehoben, wenn das Intervall noch dem alten Standard entspricht; eigene Intervalle
+    bleiben unverändert.
+  - **Google 3D (optional):** Dritter Kartenstil `google3d` mit Google Photorealistic 3D Tiles,
+    gerendert über `3d-tiles-renderer` 0.5.5 + Three.js in einem lazy geladenen Chunk
+    (`GoogleStage.jsx`, inkl. lokalem Draco-Decoder unter `/draco/`). Neues Key-Panel im
+    Show-Editor (nur bei Google 3D sichtbar), neue Endpunkte `GET /api/settings`,
+    `PUT`/`DELETE /api/settings/google3d`. Der Key wird serverseitig in der SQLite-`meta`-Tabelle
+    gespeichert, in der Verwaltung nur maskiert als `…abcd` angezeigt und ausschließlich an
+    `/api/show/<slug>` für Shows mit `style: "google3d"` ausgeliefert. Ohne Key oder bei
+    Kachel-/Auth-Fehlern (HTTP 4xx, Timeout 25 s) blendet die Bühne aus und die Show läuft
+    automatisch als Satellit weiter; Google-Attribution wird eingeblendet. Hinweis: Ein echter
+    Google-Kachel-Durchlauf mit gültigem Key konnte hier mangels Key nicht live geprüft werden;
+    Bühnen-Laden, Key-Übertragung in der Kachel-Anfrage und Fallback bei Fehlern sind per
+    Playwright mit gemocktem/abgebrochenem Google-Request getestet.
+  - **Tests:** pytest **23/23** (u. a. Settings-Maskierung, Key-Exposition nur für `google3d`,
+    Intervallgrenzen 900, v2→v3-Migration), Mock-Harness **64/64**, Playwright **295/295** lokal
+    (inkl. Google-3D-Fallback, Bühnen-Anfrage mit Test-Key, Key-Panel im Editor).
+  - **kommendes Live-Update:** CT 113 (`10.120.1.241:8797`) wird nach dem Push per `--update`
+    aktualisiert; Ergebnisse werden hier ergänzt.
+
 ## Bekannte Stolpersteine
 
 - **Erster Build braucht Internet:** apt, pip und npm laden im Container Pakete; die Show braucht
@@ -447,8 +553,11 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Im Satellit-Stil bleibt das Luftbild frei von OSM-Kubaturen, außer die Show wechselt für die
   3D-Modell-Nahansicht bewusst auf die 3D-Karte. Der Schalter „3D-Gebäude & 3D-Modelle“ steuert
   beides global; ausgeschaltet bleibt es beim Satellit-Luftbild.
-- **Google-Tiles:** Es werden bewusst keine inoffiziellen Google-Kachel-Endpunkte genutzt
-  (Lizenz/ToS); Standard ist Esri World Imagery. Eigene Kachel-URLs sind änderbar (siehe Technik).
+- **Google-Tiles:** Für Satellit/3D-Karte werden bewusst keine inoffiziellen Google-Kachel-Endpunkte
+  genutzt (Lizenz/ToS); Standard ist Esri World Imagery. Der optionale Stil **Google 3D** nutzt
+  ausschließlich die offizielle Google **Map Tiles API** (Photorealistic 3D Tiles) mit eigenem
+  API-Key; siehe [Google 3D](#google-3d-optional). Eigene Kachel-URLs für Satellit/3D-Karte sind
+  über die `VITE_*`-Variablen änderbar (siehe Technik).
 - **PWA/Offline/Wake Lock im LAN:** siehe „Offline-Verhalten & PWA“ – volle Funktion nur mit
   HTTPS/localhost.
 - **MapLibre-6-Upgrade (v1.3.0):** MapLibre GL JS 5.24 hatte mit aktivem 3D-Terrain in hohen
@@ -467,11 +576,15 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   eigener JS-Chunk (~1 MB) und wird erst beim ersten Modell-Ort geladen; bei Software-WebGL
   (Headless/SwiftShader) greift automatisch ein reduziertes Qualitätsprofil. Attribution wird pro
   Ansicht umgeschaltet; Lizenz-/Quellenangaben in `public/models/CREDITS.md`.
-- **Google Photorealistic 3D Tiles / Sketchfab:** Nicht eingebunden. Google-Tiles brauchen ein
-  Google-Cloud-Abrechnungskonto, einen Map-Tiles-API-Key und CesiumJS (MapLibre kann keine 3D-Tiles
-  rendern); für EEA-Abrechnungskonten sind sie seit 8. Juli 2025 nicht mehr verfügbar (HTTP 403).
-  Sketchfab bietet passende CC-Modelle, Downloads erfordern aber Login/Token und werden hier nicht
-  umgangen. Deshalb: lokale, frei lizenzierte GLBs + prozeduraler Taj Mahal + OSM-3D-Karte.
+- **Google Photorealistic 3D Tiles / Sketchfab:** Google 3D ist als **optionaler** Kartenstil
+  eingebunden (eigener Chunk `GoogleStage`, `3d-tiles-renderer`, Map Tiles API mit eigenem Key).
+  Es braucht ein Google-Cloud-Abrechnungskonto und einen Map-Tiles-API-Key; für
+  EEA-Abrechnungskonten sind die Tiles seit 8. Juli 2025 nicht mehr verfügbar (HTTP 403) – dann
+  greift automatisch der Satellit-Fallback. Ohne Key, bei gesperrtem/ungültigem Key oder offline
+  bleibt es bei Satellit bzw. den lokalen 3D-Modellen und der OSM-3D-Karte. Der Key ist im Browser
+  von Zuschauern einer `google3d`-Show sichtbar (clientseitige Kachel-Abrufe); deshalb unbedingt
+  per HTTP-Referrer und Map-Tiles-API beschränken und Kostenlimits setzen. Sketchfab bietet
+  passende CC-Modelle, Downloads erfordern aber Login/Token und werden hier nicht umgangen.
 - **OpenStreetMap-3D-Nahansicht (Fallback):** Die 3D-Nahansichten auf der 3D-Karte sind
   OpenStreetMap-Massivmodelle (Dächer, Kuppelstufen, Türme als Extrusionen), keine Fotogrammetrie;
   Details wie Ornamente fehlen. Die Presets in `app/frontend/src/show/models.js` wählen

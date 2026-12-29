@@ -18,15 +18,17 @@ const EFFECT_OPTIONS = [
 const STYLE_OPTIONS = [
   { value: 'satellite', label: 'Satellit', hint: 'Echte Luftaufnahmen mit 3D-Terrain, ruhigem Rundumblick und echten 3D-Modellen für Wahrzeichen.' },
   { value: '3d', label: '3D-Karte', hint: 'Vektor-Karte mit plastischen 3D-Gebäuden, Straßen und Ortsnamen – Wahrzeichen wechseln zusätzlich aufs 3D-Modell.' },
+  { value: 'google3d', label: 'Google 3D', hint: 'Fotorealistische 3D-Kacheln von Google (Photorealistic 3D Tiles) – optional mit eigenem Google-Maps-API-Key.' },
 ]
 
-const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120, 300]
+const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120, 180, 300, 600]
+const MAX_INTERVAL = 900
 
 function pickForm(show) {
   return {
     name: show.name || '',
     description: show.description || '',
-    interval: show.interval ?? 20,
+    interval: show.interval ?? 45,
     transition: show.transition ?? 2,
     shuffle: Boolean(show.shuffle),
     motion: show.motion || 'orbit',
@@ -37,7 +39,7 @@ function pickForm(show) {
     clock: Boolean(show.clock),
     perspectives: show.perspectives !== false,
     buildings: show.buildings !== false,
-    style: show.style === '3d' ? '3d' : 'satellite',
+    style: show.style === 'google3d' ? 'google3d' : show.style === '3d' ? '3d' : 'satellite',
   }
 }
 
@@ -60,6 +62,21 @@ export default function ShowEditor() {
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
+  // Optionaler Google-3D-Zugang (Map Tiles API). Der Key bleibt serverseitig;
+  // die Oberfläche bekommt nur den Status und die letzten vier Zeichen.
+  const [google3d, setGoogle3d] = useState(null)
+  const [googleKeyInput, setGoogleKeyInput] = useState('')
+  const [googleKeyBusy, setGoogleKeyBusy] = useState(false)
+  const [googleKeyError, setGoogleKeyError] = useState('')
+  const [googleKeyMsg, setGoogleKeyMsg] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    api.settings()
+      .then((data) => { if (alive) setGoogle3d(data.google3d) })
+      .catch(() => { if (alive) setGoogle3d({ configured: false, key_hint: null }) })
+    return () => { alive = false }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -111,6 +128,36 @@ export default function ShowEditor() {
     setToast(message)
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(''), 2200)
+  }
+
+  const handleSaveGoogleKey = async (event) => {
+    event.preventDefault()
+    const key = googleKeyInput.trim()
+    if (!key) { setGoogleKeyError('Bitte einen Google-API-Key eingeben.'); return }
+    setGoogleKeyBusy(true); setGoogleKeyError(''); setGoogleKeyMsg('')
+    try {
+      const data = await api.saveGoogleKey(key)
+      setGoogle3d(data.google3d)
+      setGoogleKeyInput('')
+      setGoogleKeyMsg('API-Key gespeichert.')
+    } catch (err) {
+      setGoogleKeyError(err.message || 'API-Key konnte nicht gespeichert werden.')
+    } finally {
+      setGoogleKeyBusy(false)
+    }
+  }
+
+  const handleClearGoogleKey = async () => {
+    setGoogleKeyBusy(true); setGoogleKeyError(''); setGoogleKeyMsg('')
+    try {
+      const data = await api.clearGoogleKey()
+      setGoogle3d(data.google3d)
+      setGoogleKeyMsg('API-Key entfernt.')
+    } catch (err) {
+      setGoogleKeyError(err.message || 'API-Key konnte nicht entfernt werden.')
+    } finally {
+      setGoogleKeyBusy(false)
+    }
   }
 
   const addPlace = (pid) => setPlaceIds((prev) => (prev.includes(pid) ? prev : [...prev, pid]))
@@ -223,7 +270,7 @@ export default function ShowEditor() {
                 className="range"
                 type="range"
                 min={5}
-                max={600}
+                max={MAX_INTERVAL}
                 step={1}
                 value={form.interval}
                 onChange={(e) => setField('interval', Number(e.target.value))}
@@ -240,7 +287,7 @@ export default function ShowEditor() {
                   </button>
                 ))}
               </div>
-              <p className="field-hint">So lange bleibt jeder Ort auf dem Bildschirm, bevor weich zum nächsten gewechselt wird (5–600 s).</p>
+              <p className="field-hint">So lange bleibt jeder Ort auf dem Bildschirm, bevor weich zum nächsten gewechselt wird (5–900 s; die Beispiel-Shows starten mit 45–60 s).</p>
             </div>
 
             <div className="setting">
@@ -294,11 +341,59 @@ export default function ShowEditor() {
               <span className="field-label">Kartenstil</span>
               <Segmented options={STYLE_OPTIONS} value={form.style} onChange={(v) => setField('style', v)} ariaLabel="Kartenstil" />
               <p className="field-hint">
-                {form.style === '3d'
-                  ? '3D-Karte: Straßen, Wasser, Grünflächen und extrudierte Gebäude aus OpenStreetMap – wirkt wie ein Stadtmodell und lässt sich von allen Seiten umkreisen.'
-                  : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen. Bauwerke mit kuratiertem 3D-Modell (z. B. Taj Mahal, Eiffelturm, Kolosseum …) werden als frei lizenzierte 3D-Modelle von allen Seiten gezeigt; übrige Bauwerke wechseln auf die 3D-Karte.'}
+                {form.style === 'google3d'
+                  ? 'Google 3D: fotorealistische 3D-Kacheln von Google (Photorealistic 3D Tiles) zeigen Städte und Wahrzeichen als echte, begehbare Umgebung. Benötigt einen Google-Maps-API-Key mit aktivierter Map Tiles API und Internetzugang; ohne Key oder bei einem Fehler fällt die Show automatisch auf Satellit zurück.'
+                  : form.style === '3d'
+                    ? '3D-Karte: Straßen, Wasser, Grünflächen und extrudierte Gebäude aus OpenStreetMap – wirkt wie ein Stadtmodell und lässt sich von allen Seiten umkreisen.'
+                    : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen. Bauwerke mit kuratiertem 3D-Modell (z. B. Taj Mahal, Eiffelturm, Kolosseum …) werden als frei lizenzierte 3D-Modelle von allen Seiten gezeigt; übrige Bauwerke wechseln auf die 3D-Karte.'}
               </p>
             </div>
+
+            {form.style === 'google3d' && (
+            <div className="setting google-access">
+              <div className="setting-head">
+                <span className="field-label">Google-3D-Zugang <span className="field-optional">optional</span></span>
+                <span className={`key-status ${google3d?.configured ? 'is-configured' : ''}`}>
+                  {google3d?.configured ? `Key gespeichert (${google3d.key_hint || '…'})` : 'Kein Key gespeichert'}
+                </span>
+              </div>
+              <p className="field-hint">
+                Für den Kartenstil „Google 3D“: In der Google Cloud Console die <strong>Map Tiles API</strong> aktivieren,
+                einen API-Key erstellen (empfohlen: beschränkt auf die Map Tiles API und deine Website) und hier eintragen.
+                Der Key wird nur auf diesem Server gespeichert und ausschließlich an Show-Seiten im Stil „Google 3D“ übermittelt.
+              </p>
+              <form className="google-key-form" onSubmit={handleSaveGoogleKey}>
+                <label className="sr-only" htmlFor="google-key">Google-Maps-API-Key</label>
+                <input
+                  id="google-key"
+                  className="input"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={200}
+                  placeholder={google3d?.configured ? 'Neuen Key eingeben …' : 'AIza…'}
+                  value={googleKeyInput}
+                  onChange={(e) => { setGoogleKeyInput(e.target.value); setGoogleKeyError(''); setGoogleKeyMsg('') }}
+                />
+                <button type="submit" className="btn btn-ghost btn-sm" disabled={googleKeyBusy || !googleKeyInput.trim()}>
+                  {googleKeyBusy ? <Spinner /> : <Icon name="check" size={15} />} Key speichern
+                </button>
+                {google3d?.configured && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={handleClearGoogleKey} disabled={googleKeyBusy}>
+                    Entfernen
+                  </button>
+                )}
+              </form>
+              {googleKeyError && <p className="inline-msg inline-error"><Icon name="alert" size={14} /> {googleKeyError}</p>}
+              {googleKeyMsg && <p className="inline-msg"><Icon name="check" size={14} /> {googleKeyMsg}</p>}
+              <p className="field-hint">
+                <a className="text-link" href="https://developers.google.com/maps/documentation/tile/3d-tiles" target="_blank" rel="noreferrer">
+                  Anleitung: Google Photorealistic 3D Tiles <Icon name="external" size={12} />
+                </a>
+                {' '}· Ohne Key bleibt „Google 3D“ deaktiviert und die Show nutzt Satellit.
+              </p>
+            </div>
+            )}
             <Toggle
               label="3D-Terrain"
               hint="Berge und Täler erhalten Höhe – die Kamera neigt sich über das Gelände."

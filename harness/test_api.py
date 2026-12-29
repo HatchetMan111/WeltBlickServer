@@ -282,12 +282,12 @@ def test_default_shows_exist(client):
     shows = {s["slug"]: s for s in rows}
     assert len(shows) == len(DEFAULT_SHOWS) == 10
     assert shows["weltreise"]["place_count"] == 14
-    assert shows["weltreise"]["interval"] == 45
+    assert shows["weltreise"]["interval"] == 60
     assert shows["weltreise"]["perspectives"] is True
     assert shows["weltreise"]["buildings"] is True
     assert shows["weltreise"]["style"] == "satellite"
     assert shows["naturwunder"]["place_count"] == 12
-    assert shows["naturwunder"]["interval"] == 40
+    assert shows["naturwunder"]["interval"] == 55
     assert shows["staedte-der-welt"]["place_count"] == 13
     assert shows["staedte-der-welt"]["style"] == "3d"
     assert shows["staedte-der-welt"]["labels"] is True
@@ -301,6 +301,10 @@ def test_default_shows_exist(client):
     assert shows["ganzer-planet"]["place_count"] >= len(PLACES) - 1
     assert shows["ganzer-planet"]["shuffle"] is True
     assert shows["ganzer-planet"]["style"] == "satellite"
+    assert shows["ganzer-planet"]["interval"] == 45
+    # „Etwas länger“: Standard-Shows bleiben bei 45–60 s statt 30–45 s
+    assert all(s["interval"] >= 45 for s in shows.values())
+    assert max(s["interval"] for s in shows.values()) == 60
 
 
 def test_legacy_db_migration(tmp_path):
@@ -488,6 +492,118 @@ def test_geocode_blank_query_returns_nothing(client):
     data = res.json()
     assert data["results"] == []
     assert data["remote_error"] is False
+
+
+def test_google_settings_and_public_key_exposure(client):
+    """Google-Key bleibt serverseitig maskiert und wird nur für google3d-Shows ausgeliefert."""
+    places = client.get("/api/places").json()
+    show_ids = []
+    try:
+        # Ausgangslage: Key entfernen
+        assert client.delete("/api/settings/google3d").status_code == 200
+        settings = client.get("/api/settings").json()
+        assert settings["google3d"] == {"configured": False, "key_hint": None}
+        assert client.get("/api/meta").json()["google3d_configured"] is False
+
+        sat = client.post("/api/shows", json={
+            "name": "Satellit Keytest", "style": "satellite", "place_ids": [places[0]["id"]],
+        }).json()
+        g3d = client.post("/api/shows", json={
+            "name": "Google Keytest", "style": "google3d", "interval": 900,
+            "place_ids": [places[0]["id"]],
+        }).json()
+        show_ids += [sat["id"], g3d["id"]]
+        assert g3d["style"] == "google3d" and g3d["interval"] == 900
+
+        # Ohne Key: google3d-Show liefert api_key=None, Satellit gar kein google3d-Feld
+        pub_g = client.get("/api/show/google-keytest").json()
+        assert pub_g["google3d"] == {"api_key": None}
+        assert "google3d" not in client.get("/api/show/satellit-keytest").json()
+
+        # ungültige Keys werden abgewiesen
+        assert client.put("/api/settings/google3d", json={"api_key": ""}).status_code == 422
+        assert client.put("/api/settings/google3d", json={"api_key": "kurz"}).status_code == 422
+        assert client.put("/api/settings/google3d", json={"api_key": "AIza key mit leerzeichen"}).status_code == 422
+        assert client.put("/api/settings/google3d", json={"api_key": "AIza<script>"}).status_code == 422
+
+        key = "AIzaSyTestKey_1234567890-abcdef"
+        saved = client.put("/api/settings/google3d", json={"api_key": f"  {key}  "})
+        assert saved.status_code == 200
+        data = saved.json()["google3d"]
+        assert data["configured"] is True
+        assert data["key_hint"] == "…cdef"
+        assert key not in json.dumps(data)
+        # Admin-Settings und Meta geben den Key niemals im Klartext preis
+        settings = client.get("/api/settings").json()
+        assert key not in json.dumps(settings)
+        assert client.get("/api/meta").json()["google3d_configured"] is True
+
+        # Öffentliche google3d-Show bekommt den Key, Satellit-Show nicht
+        pub_g = client.get("/api/show/google-keytest").json()
+        assert pub_g["google3d"]["api_key"] == key
+        pub_s = client.get("/api/show/satellit-keytest").json()
+        assert "google3d" not in pub_s
+        assert key not in json.dumps(pub_s)
+        assert key not in json.dumps(client.get("/api/shows").json())
+
+        # Key entfernen → Show fällt sauber auf api_key=None zurück
+        cleared = client.delete("/api/settings/google3d").json()["google3d"]
+        assert cleared == {"configured": False, "key_hint": None}
+        assert client.get("/api/show/google-keytest").json()["google3d"] == {"api_key": None}
+    finally:
+        for sid in show_ids:
+            client.delete(f"/api/shows/{sid}")
+        client.delete("/api/settings/google3d")
+
+
+def test_interval_bounds_and_google_style_validation(client):
+    place = client.get("/api/places").json()[0]
+    assert client.post("/api/shows", json={"name": "Zu lang", "interval": 901, "place_ids": [place["id"]]}).status_code == 422
+    assert client.post("/api/shows", json={"name": "Zu kurz", "interval": 4, "place_ids": [place["id"]]}).status_code == 422
+    assert client.post("/api/shows", json={"name": "Bad Style", "style": "vr", "place_ids": [place["id"]]}).status_code == 422
+    created = client.post("/api/shows", json={
+        "name": "Google Stil", "style": "google3d", "interval": 900, "place_ids": [place["id"]],
+    })
+    assert created.status_code == 201
+    sid = created.json()["id"]
+    try:
+        patched = client.patch(f"/api/shows/{sid}", json={"style": "3d", "interval": 600}).json()
+        assert patched["style"] == "3d" and patched["interval"] == 600
+        assert client.patch(f"/api/shows/{sid}", json={"style": "google3d"}).json()["style"] == "google3d"
+    finally:
+        client.delete(f"/api/shows/{sid}")
+
+
+def test_v2_default_shows_upgrade_intervals(tmp_path):
+    """v2 → v3: unveränderte Standard-Intervalle werden länger, eigene Intervalle bleiben."""
+    import sqlite3
+
+    import db as db_module
+
+    db_file = tmp_path / "upgrade.db"
+    original = db_module.DB_PATH
+    db_module.DB_PATH = db_file
+    try:
+        db_module.init_db()
+        conn = db_module.connect()
+        # Zustand einer v2-Installation nachstellen: alte Intervalle + v2-Marker
+        conn.execute("UPDATE shows SET interval = 45 WHERE slug IN ('weltreise', 'berge-und-vulkane')")
+        conn.execute("UPDATE shows SET interval = 50 WHERE slug = 'naturwunder'")  # vom Nutzer geändert
+        db_module.set_meta(conn, "default_shows_version", "v2")
+        conn.commit()
+        conn.close()
+
+        db_module.init_db()
+        conn = db_module.connect()
+        vals = {r["slug"]: r["interval"] for r in conn.execute("SELECT slug, interval FROM shows")}
+        assert vals["weltreise"] == 60
+        assert vals["berge-und-vulkane"] == 60
+        assert vals["naturwunder"] == 50  # eigene Einstellung bleibt erhalten
+        assert vals["ganzer-planet"] == 45
+        assert db_module.get_meta(conn, "default_shows_version") == "v3"
+        conn.close()
+    finally:
+        db_module.DB_PATH = original
 
 
 def test_version_consistency():

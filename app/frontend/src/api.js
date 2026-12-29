@@ -56,6 +56,9 @@ function json(method, body) {
 export const api = {
   meta: () => request('/api/meta'),
   categories: () => request('/api/categories'),
+  settings: () => request('/api/settings'),
+  saveGoogleKey: (apiKey) => request('/api/settings/google3d', json('PUT', { api_key: apiKey })),
+  clearGoogleKey: () => request('/api/settings/google3d', { method: 'DELETE' }),
 
   places: () => request('/api/places'),
   createPlace: (data) => request('/api/places', json('POST', data)),

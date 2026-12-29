@@ -338,7 +338,7 @@ function buildShots(place, motion, perspectives, intervalSec, baseStyle, buildin
   return [wide, orbit, close]
 }
 
-const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, onView }, ref) {
+const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey = '', onReady, onView }, ref) {
   const containerRef = useRef(null)
   const veilRef = useRef(null)
   const mapRef = useRef(null)
@@ -355,6 +355,19 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
   const pendingModelCallsRef = useRef([])
   const [ModelComp, setModelComp] = useState(null)
   const modelImportRef = useRef(false)
+  // Optionale Google-Photorealistic-3D-Bühne (nur mit Key und Show-Stil „google3d“)
+  const googleStageRef = useRef(null)
+  const googleActiveRef = useRef(false)
+  const googleFailedRef = useRef(false)
+  const pendingGoogleCallsRef = useRef([])
+  const googleImportRef = useRef(false)
+  const googleKeyRef = useRef('')
+  const goToRef = useRef(null)
+  const lastRequestRef = useRef(null)
+  const [GoogleComp, setGoogleComp] = useState(null)
+  const [googleShown, setGoogleShown] = useState(false)
+  const [googleAttrib, setGoogleAttrib] = useState('')
+  googleKeyRef.current = googleKey || ''
   showRef.current = show
   onReadyRef.current = onReady
   onViewRef.current = onView
@@ -372,6 +385,57 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
         console.error('WeltBlick: Modellbühne konnte nicht geladen werden', err)
       })
   }, [])
+
+  const loadGoogleStage = useCallback(() => {
+    if (googleImportRef.current) return
+    googleImportRef.current = true
+    import('./GoogleStage.jsx')
+      .then((mod) => { setGoogleComp(() => mod.default) })
+      .catch((err) => {
+        googleImportRef.current = false
+        console.error('WeltBlick: Google-3D-Bühne konnte nicht geladen werden', err)
+        googleFailedRef.current = true
+        googleActiveRef.current = false
+        setGoogleShown(false)
+        setGoogleAttrib('')
+        onViewRef.current?.('map')
+        const last = lastRequestRef.current
+        if (last?.place) goToRef.current?.(last.place, { ...last.opts, _skipGoogle: true })
+      })
+  }, [])
+
+  const callGoogle = (fn) => {
+    const api = googleStageRef.current
+    if (api) fn(api)
+    else pendingGoogleCallsRef.current.push(fn)
+  }
+  const handleGoogleMounted = useCallback(() => {
+    const queue = pendingGoogleCallsRef.current
+    pendingGoogleCallsRef.current = []
+    const api = googleStageRef.current
+    if (api) queue.forEach((fn) => fn(api))
+  }, [])
+  const handleGoogleAttribution = useCallback((text) => {
+    setGoogleAttrib(text || '')
+  }, [])
+  const handleGoogleError = useCallback((message) => {
+    if (googleFailedRef.current) return
+    googleFailedRef.current = true
+    googleActiveRef.current = false
+    setGoogleShown(false)
+    setGoogleAttrib('')
+    console.warn('WeltBlick: Google 3D nicht verfügbar – Karte wird als Ersatz gezeigt.', message)
+    callGoogle((api) => api.hide(true))
+    onViewRef.current?.('map')
+    const last = lastRequestRef.current
+    if (last?.place) goToRef.current?.(last.place, { ...last.opts, _skipGoogle: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    // Neuer Key (z. B. in den Einstellungen gesetzt) → Google 3D darf erneut versuchen
+    googleFailedRef.current = false
+  }, [googleKey])
 
   const callModel = (fn) => {
     const api = modelStageRef.current
@@ -722,14 +786,64 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show?.style, show?.labels, show?.buildings])
 
-  useImperativeHandle(ref, () => ({
+  useImperativeHandle(ref, () => {
+    const api = {
     goTo(place, opts = {}) {
       const map = mapRef.current
       const veil = veilRef.current
       if (!map || !place) return
+      lastRequestRef.current = { place, opts }
       const gen = ++genRef.current
       clearTimers()
       pendingModelCallsRef.current = []
+      pendingGoogleCallsRef.current = []
+
+      const activeShow = showRef.current || {}
+
+      // Optionaler Google-3D-Modus: Show-Stil „google3d“ + gespeicherter Key.
+      // Die Karte bleibt darunter als Satellit-Fallback synchron am Ort.
+      const wantGoogle = !opts._skipGoogle
+        && activeShow.style === 'google3d'
+        && Boolean(googleKeyRef.current)
+        && !googleFailedRef.current
+      if (wantGoogle) {
+        if (modelActiveRef.current) {
+          modelActiveRef.current = false
+          callModel((api2) => api2.hide(true))
+        }
+        const rawZoom = Number(place.zoom) || 13
+        const rawPitch = clampPitch(Number(place.pitch ?? 55))
+        const rawBearing = Number(place.bearing) || 0
+        applyShotStyle({ style: 'satellite' })
+        try {
+          map.jumpTo({
+            center: [Number(place.lng), Number(place.lat)],
+            zoom: clampZoom(rawZoom - 1),
+            pitch: rawPitch,
+            bearing: rawBearing,
+          })
+        } catch { /* Karte noch nicht bereit */ }
+        googleActiveRef.current = true
+        setGoogleShown(true)
+        onViewRef.current?.('google')
+        loadGoogleStage()
+        const intervalSec = Math.max(2, Number(opts.interval) || 45)
+        const transitionSec = Math.min(15, Math.max(0.5, Number(opts.transition) || 2))
+        const transitionMs = opts.instant ? 0 : (opts.effect === 'fly' ? 600 : Math.round(Math.min(1800, Math.max(350, transitionSec * 380))))
+        callGoogle((api3) => api3.enter(place, {
+          intervalSec,
+          motion: opts.motion,
+          transitionMs,
+        }))
+        return
+      }
+      if (googleActiveRef.current) {
+        googleActiveRef.current = false
+        setGoogleShown(false)
+        setGoogleAttrib('')
+        callGoogle((api2) => api2.hide(true))
+      }
+
       // Beim Ortswechsel zuerst wieder die Karten-Attribution zeigen; sobald die
       // Modellbühne übernimmt, meldet showModel()/driftShot() wieder 'model'.
       // (Wichtig bei kurzen Intervallen, wenn der erste Shot direkt ein Modell ist:
@@ -738,9 +852,8 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
 
       // Eine nur vorgeladene (noch nicht sichtbare) Modellbühne stoppen, damit
       // kein unsichtbarer WebGL-Canvas weiterrendert, wenn der Ort übersprungen wird.
-      if (!modelActiveRef.current) callModel((api) => api.hide(true))
+      if (!modelActiveRef.current) callModel((api2) => api2.hide(true))
 
-      const activeShow = showRef.current || {}
       const intervalSec = Math.max(2, Number(opts.interval) || 20)
       const intervalMs = intervalSec * 1000
       const requestedTransitionSec = Math.min(Math.max(0.5, Number(opts.transition) || 2), 15)
@@ -951,12 +1064,31 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, onReady, o
     forceTerrain() {
       applyTerrain(showRef.current?.terrain)
     },
-  }))
+    }
+    goToRef.current = api.goTo
+    return api
+  })
 
   return (
     <div className="show-stage">
       <div ref={containerRef} className="show-map" />
       {ModelComp && <ModelComp ref={modelStageRef} onMounted={handleModelMounted} />}
+      {GoogleComp && googleKey && (
+        <GoogleComp
+          key={googleKey}
+          ref={googleStageRef}
+          apiKey={googleKey}
+          onMounted={handleGoogleMounted}
+          onError={handleGoogleError}
+          onAttribution={handleGoogleAttribution}
+        />
+      )}
+      {googleShown && (
+        <div className="google-attrib" data-google-attrib>
+          <span className="google-wordmark">Google</span>
+          <span className="google-attrib-text">{googleAttrib || 'Photorealistic 3D Tiles'}</span>
+        </div>
+      )}
       <div ref={veilRef} className="show-veil" aria-hidden="true" />
     </div>
   )

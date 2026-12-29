@@ -42,7 +42,7 @@ export default function Show() {
   const { slug } = useParams()
   const [searchParams] = useSearchParams()
   const rawInterval = Number(searchParams.get('interval'))
-  const urlInterval = Number.isFinite(rawInterval) && rawInterval >= 5 && rawInterval <= 600 ? Math.round(rawInterval) : null
+  const urlInterval = Number.isFinite(rawInterval) && rawInterval >= 5 && rawInterval <= 900 ? Math.round(rawInterval) : null
   const kiosk = searchParams.get('kiosk') === '1'
   const rawPlace = Number(searchParams.get('place'))
   const placeParam = Number.isFinite(rawPlace) && rawPlace > 0 ? rawPlace : null
@@ -81,7 +81,7 @@ export default function Show() {
     playRef.current = { order: [], index: 0, seq: 0 }
 
     const applyFresh = (data, initial) => {
-      const sig = JSON.stringify({ s: data.show, p: data.places })
+      const sig = JSON.stringify({ s: data.show, p: data.places, g: data.google3d?.api_key || '' })
       if (!initial && sig === sigRef.current) return
       const prev = payloadRef.current
       sigRef.current = sig
@@ -157,10 +157,11 @@ export default function Show() {
   const placeMap = useMemo(() => new Map(places.map((p) => [p.id, p])), [places])
   const currentPlace = placeMap.get(play.order[play.index]) || null
   const currentId = currentPlace?.id ?? null
-  const effectiveInterval = urlInterval || show?.interval || 20
+  const effectiveInterval = urlInterval || show?.interval || 45
   const intervalRef = useRef(effectiveInterval)
   intervalRef.current = effectiveInterval
   const hasPlaces = Boolean(currentPlace)
+  const googleKey = show?.style === 'google3d' ? (payload?.google3d?.api_key || '') : ''
 
   // ── Ablauf-Steuerung ───────────────────────────────────────────────────────
   const step = useCallback((delta) => {
@@ -247,6 +248,7 @@ export default function Show() {
     currentPlace?.slug, currentPlace?.lat, currentPlace?.lng,
     currentPlace?.zoom, currentPlace?.pitch, currentPlace?.bearing,
     show?.style, show?.motion, show?.perspectives, show?.buildings, show?.effect, show?.transition,
+    googleKey,
   ])
 
   useEffect(() => {
@@ -254,7 +256,9 @@ export default function Show() {
   }, [currentId])
 
   const handleStageReady = useCallback((value) => setStageReady(Boolean(value)), [])
-  const handleViewChange = useCallback((view) => setActiveView(view === 'model' ? 'model' : 'map'), [])
+  const handleViewChange = useCallback((view) => {
+    setActiveView(view === 'model' ? 'model' : view === 'google' ? 'google' : 'map')
+  }, [])
 
   // ── Vollbild, Wake Lock, Tastatur, UI-Einblendung ──────────────────────────
   const toggleFullscreen = useCallback(() => {
@@ -398,7 +402,7 @@ export default function Show() {
     >
       {hasPlaces ? (
         <>
-          <ShowStage ref={stageRef} show={show} initialPlace={currentPlace} onReady={handleStageReady} onView={handleViewChange} />
+          <ShowStage ref={stageRef} show={show} initialPlace={currentPlace} googleKey={googleKey} onReady={handleStageReady} onView={handleViewChange} />
           <div className="show-vignette" aria-hidden="true" />
 
           <header className="show-top">
@@ -430,11 +434,13 @@ export default function Show() {
           )}
 
           <div className="show-attrib" aria-hidden="true">
-            {activeView === 'model' && show?.buildings !== false && modelAsset(currentPlace)
-              ? `3D-Modell: ${modelAsset(currentPlace).credit}`
-              : show?.style === '3d'
-                ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
-                : 'Satellit © Esri, Maxar, Earthstar Geographics · 3D-Modell © OpenFreeMap/OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'}
+            {activeView === 'google'
+              ? 'Google Photorealistic 3D Tiles · Kacheln © Google'
+              : activeView === 'model' && show?.buildings !== false && modelAsset(currentPlace)
+                ? `3D-Modell: ${modelAsset(currentPlace).credit}`
+                : show?.style === '3d'
+                  ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
+                  : 'Satellit © Esri, Maxar, Earthstar Geographics · 3D-Modell © OpenFreeMap/OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'}
           </div>
 
           <div className={`show-controls ${uiVisible ? 'is-visible' : ''}`} role="group" aria-label="Show-Steuerung">

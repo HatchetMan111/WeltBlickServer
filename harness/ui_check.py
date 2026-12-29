@@ -393,18 +393,33 @@ def run_show_checks(browser, base: str, shots: Path):
     paused_title = page.locator(".show-title").inner_text()
     page.wait_for_timeout(6500)
     check("Show: pausiert → kein Wechsel", page.locator(".show-title").inner_text() == paused_title)
-    page.keyboard.press("Space")
-    wait_settled(page, 400)
-    check("Show: Leertaste setzt fort", page.locator(".show-chip-paused").count() == 0)
-
-    # Weiter / Zurück
+    # Weiter / Zurück noch während der Pause (kein Timer-Rennen)
     page.keyboard.press("ArrowRight")
-    wait_settled(page, 300)
+    try:
+        page.wait_for_function(
+            "(old) => document.querySelector('.show-title')?.innerText !== old",
+            arg=paused_title, timeout=4000,
+        )
+    except Exception:
+        pass
     t_next = page.locator(".show-title").inner_text()
     check("Show: Pfeil rechts → nächster Ort", t_next != paused_title, f"{paused_title} → {t_next}")
     page.keyboard.press("ArrowLeft")
-    wait_settled(page, 300)
-    check("Show: Pfeil links → vorheriger Ort", page.locator(".show-title").inner_text() == paused_title)
+    try:
+        page.wait_for_function(
+            "(old) => document.querySelector('.show-title')?.innerText === old",
+            arg=paused_title, timeout=4000,
+        )
+    except Exception:
+        pass
+    t_back = page.locator(".show-title").inner_text()
+    check("Show: Pfeil links → vorheriger Ort", t_back == paused_title,
+          f"erwartet {paused_title!r}, erhalten {t_back!r}, Zähler {page.locator('.show-counter').inner_text()!r}")
+
+    # Pause beenden
+    page.keyboard.press("Space")
+    wait_settled(page, 400)
+    check("Show: Leertaste setzt fort", page.locator(".show-chip-paused").count() == 0)
 
     # Overlay-Toggle
     page.keyboard.press("o")
@@ -416,6 +431,8 @@ def run_show_checks(browser, base: str, shots: Path):
 
     # Vollbild-Button vorhanden + klickbar (Klick wirft in Headless ggf. keinen Fehler)
     check("Show: Vollbild-Button vorhanden", page.locator(".show-ctrl[aria-label*='Vollbild']").count() == 1)
+    page.mouse.move(700, 450)  # Steuerung einblenden (blendet nach 3,6 s automatisch aus)
+    page.wait_for_selector(".show-controls.is-visible", timeout=5000)
     page.locator(".show-ctrl[aria-label*='Vollbild']").click()
     wait_settled(page, 500)
     page.keyboard.press("Escape")
@@ -684,6 +701,114 @@ def run_model_and_terrain_checks(browser, base: str, shots: Path):
     ctx.close()
 
 
+def run_google3d_checks(browser, base: str, shots: Path):
+    """Google-3D-Stil: sauberer Fallback ohne Key und bei Kachel-Fehlern (ohne echten Google-Key)."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    page_errors: list[str] = []
+    page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+    # Ausgangszustand: kein Key
+    page.request.delete(base + "/api/settings/google3d")
+    places = page.request.get(base + "/api/places").json()
+    venice = next((p for p in places if p["slug"] == "venedig"), places[0])
+    show = None
+    try:
+        created = page.request.post(base + "/api/shows", data={
+            "name": "UI Test Google3D", "interval": 45, "transition": 2, "effect": "fade",
+            "motion": "orbit", "perspectives": False, "style": "google3d", "terrain": False,
+            "labels": False, "overlay": True, "clock": False, "buildings": True,
+            "place_ids": [venice["id"]],
+        })
+        check("Google 3D: Show mit Stil google3d anlegbar", created.ok, str(created.status))
+        if not created.ok:
+            return
+        show = created.json()
+        url = f"{base}/show/{show['slug']}?place={venice['id']}&interval=30"
+
+        # Fallback ohne Key: Karte (Satellit) statt leerer 3D-Fläche
+        page_errors.clear()
+        page.goto(url, wait_until="domcontentloaded")
+        page.wait_for_selector(".show-title", timeout=15000)
+        page.wait_for_selector(".maplibregl-canvas", timeout=15000)
+        page.keyboard.press("Space")
+        wait_settled(page, 1500)
+        check("Google 3D: ohne Key keine 3D-Bühne", page.locator(".google-stage").count() == 0)
+        check("Google 3D: ohne Key keine Google-Attribution", page.locator(".google-attrib").count() == 0)
+        attrib = page.locator(".show-attrib").inner_text()
+        check("Google 3D: ohne Key greift Satellit-Fallback", "Satellit © Esri" in attrib, attrib[:140])
+        check("Google 3D: Fallback ohne JS-Fehler", len(page_errors) == 0, "; ".join(page_errors[:3]))
+        page.screenshot(path=str(shots / "show-google3d-fallback.png"))
+
+        # Mit Key, aber nicht erreichbaren Google-Kacheln: Bühne versucht Laden,
+        # fordert die Kacheln mit Key an und fällt dann sichtbar auf die Karte zurück.
+        temp_key = "AIzaSyUITestKey_1234567890-wxyz"
+        saved = page.request.put(base + "/api/settings/google3d", data={"api_key": temp_key})
+        check("Google 3D: Test-Key wird angenommen", saved.ok, str(saved.status))
+        tile_urls: list[str] = []
+        ctx2 = browser.new_context(viewport={"width": 1280, "height": 800})
+        page2 = ctx2.new_page()
+        page2_errors: list[str] = []
+        page2.on("pageerror", lambda e: page2_errors.append(str(e)))
+
+        def on_request(req):
+            if "tile.googleapis.com" in req.url:
+                tile_urls.append(req.url)
+
+        def abort_google(route):
+            route.abort()
+
+        page2.on("request", on_request)
+        page2.add_init_script("""
+          window.__googleStageSeen = false;
+          setInterval(() => {
+            const el = document.querySelector('.google-stage.is-visible');
+            if (el && el.getAttribute('data-google-stage') === 'active') window.__googleStageSeen = true;
+          }, 10);
+        """)
+        def abort_google_slow(route):
+            time.sleep(0.35)
+            route.abort()
+
+        page2.route("https://tile.googleapis.com/**", abort_google_slow)
+        try:
+            page2.goto(url, wait_until="domcontentloaded")
+            page2.wait_for_selector(".show-title", timeout=15000)
+            page2.wait_for_selector(".google-stage", timeout=20000)
+            try:
+                page2.wait_for_function("() => window.__googleStageSeen === true", timeout=20000)
+                stage_shown = True
+            except Exception:
+                stage_shown = False
+            check("Google 3D: mit Key wird die Google-Bühne sichtbar geladen", stage_shown)
+            check("Google 3D: Kachel-Anfrage enthält den API-Key",
+                  any("key=" + temp_key in u for u in tile_urls), str(tile_urls[:2]))
+            try:
+                page2.wait_for_function(
+                    "() => { const s = document.querySelector('.google-stage'); return !s || !s.classList.contains('is-visible'); }",
+                    timeout=25000,
+                )
+                hidden = True
+            except Exception:
+                hidden = False
+            check("Google 3D: Kachel-Fehler blendet die Bühne aus", hidden)
+            wait_settled(page2, 1200)
+            page2.keyboard.press("Space")
+            attrib = page2.locator(".show-attrib").inner_text()
+            check("Google 3D: nach Kachel-Fehler Satellit-Fallback aktiv", "Satellit © Esri" in attrib, attrib[:140])
+            check("Google 3D: Google-Attribution nach Fallback entfernt", page2.locator(".google-attrib").count() == 0)
+            check("Google 3D: Karten-Canvas bleibt sichtbar", page2.locator(".maplibregl-canvas").is_visible())
+            check("Google 3D: Fehler-Fallback ohne JS-Fehler", len(page2_errors) == 0, "; ".join(page2_errors[:3]))
+            page2.screenshot(path=str(shots / "show-google3d-error-fallback.png"))
+        finally:
+            ctx2.close()
+    finally:
+        page.request.delete(base + "/api/settings/google3d")
+        if show:
+            page.request.delete(base + f"/api/shows/{show['id']}")
+        ctx.close()
+
+
 def cleanup_leftovers(page, base: str):
     """Entfernt übrig gebliebene UI-Test-Objekte aus früheren Läufen."""
     try:
@@ -775,6 +900,30 @@ def run_admin_checks(browser, base: str):
     page.get_by_role("button", name="3D-Karte", exact=True).click()
     wait_settled(page, 200)
     check("Admin: Kartenstil 3D-Karte wählbar", page.get_by_role("button", name="3D-Karte", exact=True).get_attribute("aria-pressed") == "true")
+
+    # Optionaler Google-3D-Stil inkl. Key-Eingabe (nur Status, Key nie im Klartext)
+    check("Admin: Google-3D-Zugang im Satellit/3D-Stil ausgeblendet", page.locator(".google-access").count() == 0)
+    page.get_by_role("button", name="Google 3D", exact=True).click()
+    wait_settled(page, 200)
+    check("Admin: Kartenstil Google 3D wählbar", page.get_by_role("button", name="Google 3D", exact=True).get_attribute("aria-pressed") == "true")
+    check("Admin: Key-Feld erscheint bei Google 3D", page.locator("#google-key").count() == 1)
+    status = page.locator(".key-status").inner_text()
+    check("Admin: ohne Key wird 'Kein Key gespeichert' angezeigt", "Kein Key gespeichert" in status, status)
+    temp_key = "AIzaSyUITestKey_1234567890-abcd"
+    page.fill("#google-key", temp_key)
+    page.get_by_role("button", name="Key speichern", exact=True).click()
+    page.wait_for_function("() => document.querySelector('.key-status')?.innerText.includes('Key gespeichert (')", timeout=10000)
+    wait_settled(page, 200)
+    status = page.locator(".key-status").inner_text()
+    check("Admin: Key wird gespeichert und nur maskiert angezeigt",
+          "…abcd" in status and temp_key not in status and temp_key not in page.content(), status)
+    check("Admin: Key-Eingabefeld wird nach dem Speichern geleert", page.input_value("#google-key") == "")
+    page.get_by_role("button", name="Entfernen", exact=True).click()
+    page.wait_for_function("() => document.querySelector('.key-status')?.innerText.includes('Kein Key gespeichert')", timeout=10000)
+    check("Admin: Key lässt sich wieder entfernen", "Kein Key gespeichert" in page.locator(".key-status").inner_text())
+    page.get_by_role("button", name="3D-Karte", exact=True).click()
+    wait_settled(page, 200)
+    check("Admin: Google-3D-Panel verschwindet beim Zurückwechseln", page.locator(".google-access").count() == 0)
     page.get_by_role("button", name="30 s", exact=True).click()
     check("Admin: Intervall auf 30 s gesetzt", page.locator(".setting-value").first.inner_text().strip() == "30 s")
     page.locator(".editor-actions .btn-primary").click()
@@ -834,6 +983,8 @@ def main() -> int:
             run_show_3d_checks(browser, base, shots)
             print("\n── 3D-Modell & Terrain-Stabilität ───────────────────────")
             run_model_and_terrain_checks(browser, base, shots)
+            print("\n── Google 3D: Fallback ohne Key / bei Fehler ────────────")
+            run_google3d_checks(browser, base, shots)
             if not args.skip_admin:
                 print("\n── Admin-Abläufe ────────────────────────────────────────")
                 run_admin_checks(browser, base)

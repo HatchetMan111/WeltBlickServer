@@ -82,6 +82,20 @@ CREATE INDEX IF NOT EXISTS idx_show_places_show ON show_places(show_id, position
 
 UMLAUTS = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "ae", "Ö": "oe", "Ü": "ue"}
 
+# Frühere Standard-Intervalle (v2) → neue, etwas längere Werte (v3).
+DEFAULT_INTERVAL_UPGRADE_V2_V3 = {
+    "weltreise": (45, 60),
+    "naturwunder": (40, 55),
+    "staedte-der-welt": (45, 60),
+    "geschichte-entdecken": (45, 60),
+    "kuesten-der-welt": (45, 60),
+    "berge-und-vulkane": (45, 60),
+    "wahrzeichen-der-welt": (45, 60),
+    "wueste-und-eis": (40, 55),
+    "wasserwelten": (40, 55),
+    "ganzer-planet": (30, 45),
+}
+
 
 def slugify(value: str, fallback: str = "ort") -> str:
     value = "".join(UMLAUTS.get(ch, ch) for ch in value.strip())
@@ -120,6 +134,14 @@ def init_db() -> None:
         elif not shown_version or shown_version["value"] != DEFAULT_SHOWS_VERSION:
             # Einmalige Ergänzung neuer Beispiel-Shows bei bestehenden Installationen
             seed_default_shows(conn, only_missing=True)
+            if shown_version and shown_version["value"] == "v2":
+                # v2 → v3: unveränderte Standard-Shows bekommen etwas mehr Zeit pro Ort.
+                # Eigene Intervalle (vom Nutzer geändert) bleiben unangetastet.
+                for slug, (old_interval, new_interval) in DEFAULT_INTERVAL_UPGRADE_V2_V3.items():
+                    conn.execute(
+                        "UPDATE shows SET interval = ?, updated_at = ? WHERE slug = ? AND interval = ?",
+                        (new_interval, now_iso(), slug, old_interval),
+                    )
             set_meta(conn, "default_shows_version", DEFAULT_SHOWS_VERSION)
         conn.commit()
     finally:
@@ -152,6 +174,15 @@ def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
         "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, value),
     )
+
+
+def get_meta(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def delete_meta(conn: sqlite3.Connection, key: str) -> None:
+    conn.execute("DELETE FROM meta WHERE key = ?", (key,))
 
 
 def seed_default_shows(conn: sqlite3.Connection, only_missing: bool = False) -> None:

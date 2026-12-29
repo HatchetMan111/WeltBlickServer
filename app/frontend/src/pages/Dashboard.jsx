@@ -198,7 +198,7 @@ export default function Dashboard() {
               <div className="step-card">
                 <span className="step-no">02</span>
                 <h3>Takt &amp; Stil einstellen</h3>
-                <p>Pro Show festlegen, wie oft gewechselt wird (5–600 s), wie der Übergang wirkt und wie sich die Kamera bewegt.</p>
+                <p>Pro Show festlegen, wie oft gewechselt wird (5–900 s), wie der Übergang wirkt und wie sich die Kamera bewegt.</p>
                 <Link className="text-link" to="/shows">Shows bearbeiten <Icon name="arrowLeft" size={14} className="flip-x" /></Link>
               </div>
               <div className="step-card">

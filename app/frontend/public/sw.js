@@ -1,5 +1,5 @@
 /* WeltBlick Service Worker – App-Shell offline, API & Tiles nie cachen. */
-const CACHE = 'weltblick-shell-v1.4.1';
+const CACHE = 'weltblick-shell-v1.5.0';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -73,7 +73,7 @@ self.addEventListener('fetch', (event) => {
 
   // Statische Assets: cache-first mit Netz-Fallback und Runtime-Cache
   const isStatic = url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')
-    || url.pathname.startsWith('/models/')
+    || url.pathname.startsWith('/models/') || url.pathname.startsWith('/draco/')
     || url.pathname === '/manifest.webmanifest' || url.pathname === '/favicon.svg';
   if (isStatic) {
     event.respondWith(
