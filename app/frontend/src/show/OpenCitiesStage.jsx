@@ -44,8 +44,9 @@ function buildPose(city, place, target, opts = {}) {
   let start
   let end
   if (motion === 'still') {
-    start = { yaw: bearing - 2.5, elev, dist }
-    end = { yaw: bearing + 2.5, elev, dist }
+    // „Ruhig“ heißt wirklich ruhig: keine Bewegung während des Intervalls.
+    start = { yaw: bearing, elev, dist }
+    end = { ...start }
   } else if (motion === 'zoom') {
     start = { yaw: bearing - 7, elev, dist: dist * 1.12 }
     end = { yaw: bearing + 8, elev: clamp(elev + 2, 20, 58), dist: dist * 0.88 }
@@ -306,7 +307,14 @@ const OpenCitiesStage = forwardRef(function OpenCitiesStage({
       const lat = Number(place.lat)
       const lng = Number(place.lng)
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-        callbacksRef.current.onError?.('Ungültige Koordinaten für OpenCities 3D.', openCitiesPlaceKey(place))
+        // Auch ein fehlerhafter Ort muss laufende Ladevorgänge entwerten und
+        // darf nicht mit einem alten Timeout kollidieren.
+        clearTimeout(st.timeoutTimer)
+        st.timeoutTimer = null
+        const key = openCitiesPlaceKey(place)
+        const badGen = ++st.requestGen
+        st.placeKey = key
+        st.failLoad?.('Ungültige Koordinaten für OpenCities 3D.', badGen)
         return
       }
 

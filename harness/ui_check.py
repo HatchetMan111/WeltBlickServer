@@ -539,6 +539,49 @@ def run_show_3d_checks(browser, base: str, shots: Path):
     ctx.close()
 
 
+def opencities_attrib_layout(page) -> dict:
+    """Prüft, ob der OpenCities-Quellenhinweis im Bild bleibt und keine Bedienung überlappt."""
+    return page.evaluate(
+        """() => {
+          const box = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return null;
+            const style = getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden') return null;
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) return null;
+            return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
+          };
+          const overlap = (a, b) => Boolean(
+            a && b && a.left < b.right - 0.5 && b.left < a.right - 0.5
+            && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+          );
+          const pill = box('.opencities-attrib');
+          const others = {
+            brand: box('.show-brand'),
+            topRight: box('.show-top-right'),
+            info: box('.show-info'),
+            controls: box('.show-controls'),
+            attrib: box('.show-attrib'),
+          };
+          const hits = [];
+          for (const [name, b] of Object.entries(others)) {
+            if (overlap(pill, b)) hits.push(name);
+          }
+          const inViewport = Boolean(
+            pill && pill.left >= -0.5 && pill.top >= -0.5
+            && pill.right <= innerWidth + 0.5 && pill.bottom <= innerHeight + 0.5
+          );
+          return {
+            pill,
+            inViewport,
+            hits,
+            attribControlsOverlap: overlap(others.attrib, others.controls),
+          };
+        }"""
+    )
+
+
 def brightness_ok(path, minimum=15.0):
     """Prüft, ob ein Screenshot nicht (fast) schwarz ist – Regressionsschutz für Terrain-Blankscreen."""
     if Image is None:
@@ -863,12 +906,26 @@ def run_opencities3d_checks(browser, base: str, shots: Path):
               and any("ATTRIBUTION.md" in h for h in hrefs)
               and any("opendatacommons.org/licenses/odbl" in h for h in hrefs),
               str(hrefs))
+        check("OpenCities 3D: ausgeblendete Karten-Optionen (Terrain/Gebäude/Labels)",
+              page.locator("#show-terrain").count() == 0
+              and page.locator("#show-buildings").count() == 0
+              and page.locator("#show-labels").count() == 0)
+        check("OpenCities 3D: Overlay- und Uhr-Schalter bleiben sichtbar",
+              page.locator("#show-overlay").count() == 1 and page.locator("#show-clock").count() == 1)
         page.get_by_role("button", name="Satellit", exact=True).click()
         wait_settled(page, 200)
         check("OpenCities 3D: Hinweis verschwindet bei anderem Stil", page.locator(".opencities-info").count() == 0)
+        check("OpenCities 3D: Karten-Optionen erscheinen bei Satellit wieder",
+              page.locator("#show-terrain").count() == 1
+              and page.locator("#show-buildings").count() == 1
+              and page.locator("#show-labels").count() == 1)
         oc_btn.click()
         wait_settled(page, 200)
         check("OpenCities 3D: Hinweis erscheint nach Auswahl", page.locator(".opencities-info").count() == 1)
+        check("OpenCities 3D: Karten-Optionen verschwinden bei OpenCities wieder",
+              page.locator("#show-terrain").count() == 0
+              and page.locator("#show-buildings").count() == 0
+              and page.locator("#show-labels").count() == 0)
         page.get_by_role("button", name="30 s", exact=True).click()  # Änderung, damit Speichern aktiv wird
         page.locator(".editor-actions .btn-primary").click()
         page.wait_for_selector(".toast", timeout=10000)
@@ -922,6 +979,22 @@ def run_opencities3d_checks(browser, base: str, shots: Path):
         if bright is not None:
             check("OpenCities 3D: Szene bleibt sichtbar (kein schwarzer Canvas)", bright)
         check("OpenCities 3D: echte Szene ohne JS-Fehler", len(page_errors) == 0, "; ".join(page_errors[:3]))
+
+        # Quellenhinweis muss lesbar bleiben, ohne Titel oder Steuerung zu überlagern
+        page.mouse.move(640, 400)
+        wait_settled(page, 350)
+        layout = opencities_attrib_layout(page)
+        check("OpenCities 3D: Quellenhinweis überlagert Desktop-Bedienung nicht",
+              layout["inViewport"] and not layout["hits"] and not layout["attribControlsOverlap"], str(layout))
+        for label, vw, vh in (("Hochformat 390×844", 390, 844), ("Querformat 667×375", 667, 375), ("Querformat 844×390", 844, 390)):
+            page.set_viewport_size({"width": vw, "height": vh})
+            page.mouse.move(vw // 2, vh // 2)
+            wait_settled(page, 350)
+            layout = opencities_attrib_layout(page)
+            check(f"OpenCities 3D: Quellenhinweis überlagert {label} keine Bedienung",
+                  layout["inViewport"] and not layout["hits"] and not layout["attribControlsOverlap"], str(layout))
+        page.set_viewport_size({"width": 1280, "height": 800})
+        wait_settled(page, 250)
 
         # Ungemappter Ort (Venedig): Bühne aus, Satellit-Fallback, Attribution entfernt
         page.keyboard.press("ArrowRight")

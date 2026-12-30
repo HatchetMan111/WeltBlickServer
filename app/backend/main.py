@@ -22,7 +22,7 @@ import db
 import geocode
 from catalog import CATEGORIES, CATEGORY_KEYS
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 GOOGLE_KEY_META = "google_maps_api_key"
 BASE_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = Path(os.environ.get("WELTBLICK_DIST", str(BASE_DIR / "app" / "frontend" / "dist")))

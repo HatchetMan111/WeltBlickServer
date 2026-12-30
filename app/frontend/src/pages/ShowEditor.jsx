@@ -361,7 +361,9 @@ export default function ShowEditor() {
                   je Ort sichtbar ein: <strong>Map: OpenCities (opencities.dev), © OpenStreetMap-Mitwirkende
                   und weitere Quellen, Daten unter der ODbL 1.0</strong>. Die OpenCities-Software steht unter
                   der MIT-Lizenz (© William Zhu and OpenCities contributors); Avatare, Porträts und Musik
-                  von OpenCities werden nicht verwendet.
+                  von OpenCities werden nicht verwendet. Gebäude, Gelände und Beschriftungen kommen direkt
+                  aus dem OpenCities-Datensatz; die Schalter für Terrain, 3D-Gebäude und Ortsnamen gelten
+                  für die übrigen Kartenstile.
                 </p>
                 <p className="field-hint">
                   <a className="text-link" href="https://opencities.dev" target="_blank" rel="noreferrer">
@@ -424,29 +426,33 @@ export default function ShowEditor() {
               </p>
             </div>
             )}
-            <Toggle
-              label="3D-Terrain"
-              hint="Berge und Täler erhalten Höhe – die Kamera neigt sich über das Gelände."
-              checked={form.terrain}
-              onChange={(v) => setField('terrain', v)}
-              id="show-terrain"
-            />
-            <Toggle
-              label="3D-Gebäude & 3D-Modelle"
-              hint="Extrudierte Häuser aus OpenStreetMap für die 3D-Karte und kuratierte, frei lizenzierte 3D-Modelle (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …) für die plastische Nahansicht."
-              checked={form.buildings}
-              onChange={(v) => setField('buildings', v)}
-              id="show-buildings"
-            />
-            <Toggle
-              label="Ortsnamen auf der Karte"
-              hint={form.style === '3d'
-                ? 'Zeigt Orts-, Stadt- und Gewässernamen auf der 3D-Karte.'
-                : 'Blendet Kartenbeschriftungen über das Satellitenbild ein.'}
-              checked={form.labels}
-              onChange={(v) => setField('labels', v)}
-              id="show-labels"
-            />
+            {form.style !== 'opencities3d' && (
+              <>
+                <Toggle
+                  label="3D-Terrain"
+                  hint="Berge und Täler erhalten Höhe – die Kamera neigt sich über das Gelände."
+                  checked={form.terrain}
+                  onChange={(v) => setField('terrain', v)}
+                  id="show-terrain"
+                />
+                <Toggle
+                  label="3D-Gebäude & 3D-Modelle"
+                  hint="Extrudierte Häuser aus OpenStreetMap für die 3D-Karte und kuratierte, frei lizenzierte 3D-Modelle (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …) für die plastische Nahansicht."
+                  checked={form.buildings}
+                  onChange={(v) => setField('buildings', v)}
+                  id="show-buildings"
+                />
+                <Toggle
+                  label="Ortsnamen auf der Karte"
+                  hint={form.style === '3d'
+                    ? 'Zeigt Orts-, Stadt- und Gewässernamen auf der 3D-Karte.'
+                    : 'Blendet Kartenbeschriftungen über das Satellitenbild ein.'}
+                  checked={form.labels}
+                  onChange={(v) => setField('labels', v)}
+                  id="show-labels"
+                />
+              </>
+            )}
             <Toggle
               label="Titel & Beschreibung"
               hint="Name, Land, Kategorie und Text des Ortes als Overlay."

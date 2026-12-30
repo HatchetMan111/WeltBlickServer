@@ -247,15 +247,19 @@ Service-Worker-Cache) und nach dem Ortswechsel wieder freigegeben.
 
 **Sichtbare Attribution & Lizenzen:**
 
-- Der `city.credit`-Hinweis von OpenCities wird dauerhaft oben rechts eingeblendet und nennt
+- Der `city.credit`-Hinweis von OpenCities wird dauerhaft sichtbar eingeblendet und nennt
   **Map: OpenCities (opencities.dev)**, **© OpenStreetMap contributors**, alle ortsspezifischen
   `sources` aus `place.json` (z. B. IGN/BD TOPO für Paris, Terrain Tiles, Stadt- und
-  Landmarken-Quellen) sowie **data under the ODbL** mit Lizenz-URL.
-- Zusätzlich nennt die Karten-Attribution der Show „OpenCities 3D · Karte: OpenCities
-  (opencities.dev) · Daten © OpenStreetMap-Mitwirkende · ODbL 1.0“.
+  Landmarken-Quellen) sowie **data under the ODbL** mit Lizenz-URL. Auf Desktop steht er oben
+  rechts unter der Kopfzeile; auf schmalen Displays und im kurzen Querformat wird er zum
+  kompakten Balken unter der Kopfzeile, der Titel und Steuerung nicht überlagert.
+- Zusätzlich nennt die Karten-Attribution der Show „OpenCities 3D · Daten ©
+  OpenStreetMap-Mitwirkende · ODbL 1.0“.
 - Der Show-Editor zeigt bei Auswahl von „OpenCities 3D“ einen Lizenz- und Attributionshinweis
   mit Links zu OpenCities, zum Attributionsleitfaden und zur ODbL; ein API-Key-Feld gibt es
-  nicht.
+  nicht. Die Schalter für Terrain, 3D-Gebäude und Ortsnamen werden dort ausgeblendet, weil
+  OpenCities Gebäude, Gelände und Beschriftungen selbst darstellt (Overlay, Uhrzeit, Bewegung
+  und Effekte bleiben einstellbar).
 - Die MIT-Lizenz von OpenCities (© 2026 William Zhu and OpenCities contributors), der
   vollständige ODbL-Text und eine Zusammenfassung liegen unter
   [`app/frontend/public/opencities/`](app/frontend/public/opencities/) und werden als
@@ -412,7 +416,9 @@ WeltBlickServer/
   (Ursprung = geladene Ortskoordinaten, x nach Osten, y oben, z nach Süden; Hemisphere- plus
   zwei Directional-Lichter, Nebel). `opencitiesPlaces.js` ordnet 9 Städte, 12 Wahrzeichen und
   5 Naturorte OpenCities-Datensätzen samt Radius (800–3500 m) zu. Die Kamera folgt Bewegung und
-  Intervall der Show; `city.credit` wird sichtbar oben rechts eingeblendet. 25-s-Lade-Timeout,
+  Intervall der Show; „Ruhig“ hält die Kamera wirklich still; `city.credit` wird sichtbar
+  eingeblendet (oben rechts, auf schmalen/quer liegenden Displays als kompakter Balken unter
+  der Kopfzeile). 25-s-Lade-Timeout,
   Fehler-/Unmapped-Fallback auf die darunterliegende Karte, Freigabe der Geometrie beim Wechsel.
 - **Sicherheit:** Keine Authentifizierung – gedacht für das eigene LAN. Port 8797 nicht ins
   Internet freigeben. Der Google-Link-Import kontaktiert nur Google-Hosts (kein SSRF) und
@@ -460,12 +466,13 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   (Editor-Stil und Lizenzhinweis ohne Key-Panel, echter Petra-Datensatz mit sichtbarer Bühne,
   WebGL-Canvas, `city.credit` inkl. OSM, ODbL und Petra-Quelle, helle Aufnahme; ungemappter Ort
   Venedig blendet die Bühne aus und fällt auf Satellit/3D-Karte zurück; gemockter Netzwerkfehler
-  und 25-s-Timeout-Fallback auf Satellit – alles ohne JS-Fehler), **Admin-Abläufe**
+  und 25-s-Timeout-Fallback auf Satellit – alles ohne JS-Fehler; Quellenhinweis ohne Überlappung
+  mit Titel/Steuerung auf Desktop, Hochformat und kurzem Querformat), **Admin-Abläufe**
   (Ort anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen, Kartenstil
   Satellit/3D-Karte/Google 3D, Google-Key speichern/maskiert anzeigen/entfernen, 3D-Gebäude-Schalter,
   Intervall setzen, speichern, öffentliche Show, löschen), Übergangsdauer (Überblenden/Flug),
   Modellwechsel Eiffelturm → Big Ben (Attribution schaltet mit um) und Leertaste auf fokussierten
-  Schaltflächen. **Aktueller Stand: 327/327 Checks grün** (lokal und live).
+  Schaltflächen. **Aktueller Stand: 335/335 Checks grün** (lokal und live).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -582,6 +589,22 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   (`http://localhost:18113`) → **274/274 grün** (inkl. PWA/Offline, Taj-Bühne, Eiffelturm-GLB,
   Modellwechsel Big Ben, Machu-Picchu-Terrain, Admin-Abläufe).
 
+- **v1.6.1 (30.12.2026):** Bugfix-Release für OpenCities 3D.
+  - **Quellenhinweis auf kleinen Displays:** Der vollständige `city.credit`-Text wird auf
+    schmalen Displays und im kurzen Querformat (z. B. 667×375, 844×390) als kompakter Balken
+    unter der Kopfzeile angezeigt und überlagert nicht mehr Titel, Ortsinfo oder Steuerung;
+    die zweite OpenCities-Attribution unten rechts ist dort ausgeblendet und generell
+    einzeilig gekürzt („OpenCities 3D · Daten © OpenStreetMap-Mitwirkende · ODbL 1.0“).
+  - **„Ruhig“ hält still:** Die OpenCities-Kamera driftet bei Kamerabewegung „Ruhig“ nicht
+    mehr (±2,5°), sondern bleibt während des Intervalls unverändert stehen.
+  - **Fehlerhafte Ortsdaten:** Ungültige Koordinaten entwerten laufende Ladevorgänge und
+    brechen sauber mit Timeout-Aufräumen und Fallback ab.
+  - **Keine wirkungslosen Schalter:** Im OpenCities-Editor werden Terrain-, 3D-Gebäude- und
+    Ortsnamen-Schalter ausgeblendet (OpenCities rendert Gebäude, Gelände und Labels selbst);
+    der Hinweis erklärt dies, beim Wechsel zu Satellit/3D erscheinen die Schalter wieder.
+  - **Tests:** pytest **24/24**, Mock-Harness **64/64**, Playwright **335/335** lokal
+    (neue Layout-Regressionen für den Quellenhinweis auf 1280×800, 390×844, 667×375 und
+    844×390 sowie Sichtbarkeitschecks der Editor-Schalter).
 - **v1.6.0 (30.12.2026):** OpenCities 3D – vierter Kartenstil ohne API-Key.
   - **OpenCities 3D:** Neuer Stil `opencities3d` auf Basis des npm-Pakets `opencities` 0.2.1
     (MIT, © 2026 William Zhu and OpenCities contributors; Stadt-/Kartendaten ODbL 1.0). Die Szene

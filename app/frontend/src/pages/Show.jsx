@@ -401,7 +401,7 @@ export default function Show() {
 
   return (
     <div
-      className={`show-root ${uiVisible ? '' : 'ui-idle'}`}
+      className={`show-root ${uiVisible ? '' : 'ui-idle'}${activeView === 'opencities' ? ' has-opencities' : ''}`}
       onPointerMove={revealUi}
       onPointerDown={revealUi}
     >
@@ -442,7 +442,7 @@ export default function Show() {
             {activeView === 'google'
               ? 'Google Photorealistic 3D Tiles · Kacheln © Google'
               : activeView === 'opencities'
-                ? 'OpenCities 3D · Karte: OpenCities (opencities.dev) · Daten © OpenStreetMap-Mitwirkende · ODbL 1.0'
+                ? 'OpenCities 3D · Daten © OpenStreetMap-Mitwirkende · ODbL 1.0'
                 : activeView === 'model' && show?.buildings !== false && modelAsset(currentPlace)
                   ? `3D-Modell: ${modelAsset(currentPlace).credit}`
                   : show?.style === '3d'

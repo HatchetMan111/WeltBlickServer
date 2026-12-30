@@ -28,7 +28,7 @@ RAW_URL="${RAW_URL:-https://raw.githubusercontent.com/HatchetMan111/WeltBlickSer
 INSTALL_DIR="/opt/weltblick"
 DATA_DIR="/opt/weltblick/data"
 HEALTH_PATH="/health"
-APP_VERSION="1.6.0"
+APP_VERSION="1.6.1"
 
 DEFAULT_CPU=2
 DEFAULT_RAM=2048

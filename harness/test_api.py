@@ -592,7 +592,7 @@ def test_opencities_style_validation_without_key(client):
         pub = client.get(f"/api/show/{show['slug']}").json()
         assert pub["show"]["style"] == "opencities3d"
         assert "google3d" not in pub
-        assert pub["version"] == "1.6.0"
+        assert pub["version"] == "1.6.1"
         assert client.patch(f"/api/shows/{sid}", json={"style": "satellit"}).status_code == 422
     finally:
         client.delete(f"/api/shows/{sid}")
