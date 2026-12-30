@@ -607,12 +607,22 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   - **Tests:** pytest **24/24**, Mock-Harness **64/64**, Playwright **335/335** lokal
     (neue Layout-Regressionen für den Quellenhinweis auf 1280×800, 390×844, 667×375 und
     844×390 sowie Sichtbarkeitschecks der Editor-Schalter).
-  - **Live-Update auf CT 113 (`10.120.1.241:8797`):** per veröffentlichtem GitHub-One-Liner
-    `--update --id 113 --non-interactive` → **Exit 0**, Daten und `.env` erhalten, Build in
-    28,8 s. `/health` = `{"status":"ok","app":"weltblick","version":"1.6.1"}`, `/api/meta` =
-    10 Shows / 89 Orte / `google3d_configured:false`, `/api/settings` ohne Key,
-    `/sw.js` = `weltblick-shell-v1.6.1`, `/opencities/{LICENSE,DATA-LICENSE.md,NOTICE.md}` =
-    `200`. **UI-Check live per SSH-Tunnel** (`http://localhost:18113`) → **335/335 grün**.
+  - **Live-Test auf CT 113 (30.12.2026, `10.120.1.154:8797`):** Frischinstallation exakt mit
+    dem veröffentlichten README-Einzeiler (`CTID=113 CPU=2 RAM=2048 DISK=6 … --non-interactive`,
+    `raw.githubusercontent.com/HatchetMan111/WeltBlickServer/main/install/weltblick.sh`) →
+    **Exit 0**; Template `debian-13-standard_13.6-1_amd64`, Storage `local` (dir, 6 GB),
+    `unprivileged: 1`, `onboot: 1`, `features: nesting=1,keyctl=1`, Service `active`.
+    `/health` = `{"status":"ok","app":"weltblick","version":"1.6.1"}`, `/api/meta` = 10 Shows /
+    89 Orte / `google3d_configured:false`, `/api/settings` ohne Key, `/sw.js` =
+    `weltblick-shell-v1.6.1`, `/opencities/{LICENSE,DATA-LICENSE.md,NOTICE.md}`,
+    `/models/eiffel-tower.glb`, `/manifest.webmanifest` und `/show/weltreise` = `200`.
+    **Update-Test** über denselben veröffentlichten Einzeiler (`--update --non-interactive`,
+    Container automatisch gefunden) → **Exit 0**, Test-Show und `.env` (Rechte 600) erhalten.
+    **Status** (`--status`) findet CT 113 automatisch und meldet HTTP 200. **Reboot-Test:**
+    `pct reboot 113` → Service nach 4 s wieder `active`, `onboot: 1`, `/health` 1.6.1.
+    **UI-Check live per SSH-Tunnel** (`http://localhost:18113`) → **335/335 grün** (inkl.
+    echtem OpenCities-Datensatz Petra, Layout-Regressionen, Editor-Schaltern, Fallbacks,
+    PWA/Offline, Modellen, Terrain und Admin).
 - **v1.6.0 (30.12.2026):** OpenCities 3D – vierter Kartenstil ohne API-Key.
   - **OpenCities 3D:** Neuer Stil `opencities3d` auf Basis des npm-Pakets `opencities` 0.2.1
     (MIT, © 2026 William Zhu and OpenCities contributors; Stadt-/Kartendaten ODbL 1.0). Die Szene
