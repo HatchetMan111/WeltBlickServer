@@ -7,7 +7,9 @@ ruhige Satellitenflüge, als plastische **3D-Karte** mit 3D-Terrain, als **echte
 frei lizenzierter Wahrzeichen (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …), als
 frei zugängliche **OpenCities-3D-Stadtmodelle** (ohne API-Key) oder – optional mit eigenem
 Google-API-Key – als fotorealistische **Google-3D-Umgebung** (Photorealistic 3D Tiles) angezeigt –
-endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort
+endlos, wie ein Kunstwerk oder Bildschirmschoner. **Aktuelle Version: 1.6.1** (OpenCities 3D
+inkl. responsiver Quellen-Attribution, stillem „Ruhig“-Modus und aufgeräumtem Editor; Details in
+der [Versionshistorie](#live-test-auf-proxmox)). Jeder Ort
 wird dabei aus **mehreren Perspektiven** gezeigt (Weitwinkel → ruhiger Rundumblick mit ca. 8°/s →
 Detail), damit man Landschaft und Bauwerk von allen Seiten gut erkennt. Kuratierte Wahrzeichen
 werden als plastische 3D-Modelle langsam umkreist; alle übrigen Bauwerke mit guter
