@@ -19,6 +19,7 @@ const STYLE_OPTIONS = [
   { value: 'satellite', label: 'Satellit', hint: 'Echte Luftaufnahmen mit 3D-Terrain, ruhigem Rundumblick und echten 3D-Modellen für Wahrzeichen.' },
   { value: '3d', label: '3D-Karte', hint: 'Vektor-Karte mit plastischen 3D-Gebäuden, Straßen und Ortsnamen – Wahrzeichen wechseln zusätzlich aufs 3D-Modell.' },
   { value: 'google3d', label: 'Google 3D', hint: 'Fotorealistische 3D-Kacheln von Google (Photorealistic 3D Tiles) – optional mit eigenem Google-Maps-API-Key.' },
+  { value: 'opencities3d', label: 'OpenCities 3D', hint: 'Frei zugängliche 3D-Stadtmodelle von OpenCities (opencities.dev) auf Basis von OpenStreetMap-Daten (ODbL) – ohne API-Key.' },
 ]
 
 const QUICK_INTERVALS = [15, 30, 45, 60, 90, 120, 180, 300, 600]
@@ -39,7 +40,9 @@ function pickForm(show) {
     clock: Boolean(show.clock),
     perspectives: show.perspectives !== false,
     buildings: show.buildings !== false,
-    style: show.style === 'google3d' ? 'google3d' : show.style === '3d' ? '3d' : 'satellite',
+    style: show.style === 'opencities3d'
+      ? 'opencities3d'
+      : show.style === 'google3d' ? 'google3d' : show.style === '3d' ? '3d' : 'satellite',
   }
 }
 
@@ -343,11 +346,38 @@ export default function ShowEditor() {
               <p className="field-hint">
                 {form.style === 'google3d'
                   ? 'Google 3D: fotorealistische 3D-Kacheln von Google (Photorealistic 3D Tiles) zeigen Städte und Wahrzeichen als echte, begehbare Umgebung. Benötigt einen Google-Maps-API-Key mit aktivierter Map Tiles API und Internetzugang; ohne Key oder bei einem Fehler fällt die Show automatisch auf Satellit zurück.'
-                  : form.style === '3d'
-                    ? '3D-Karte: Straßen, Wasser, Grünflächen und extrudierte Gebäude aus OpenStreetMap – wirkt wie ein Stadtmodell und lässt sich von allen Seiten umkreisen.'
-                    : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen. Bauwerke mit kuratiertem 3D-Modell (z. B. Taj Mahal, Eiffelturm, Kolosseum …) werden als frei lizenzierte 3D-Modelle von allen Seiten gezeigt; übrige Bauwerke wechseln auf die 3D-Karte.'}
+                  : form.style === 'opencities3d'
+                    ? 'OpenCities 3D: frei zugängliche 3D-Stadtmodelle von OpenCities (opencities.dev) mit Gebäuden, Straßen und Gelände aus OpenStreetMap-Daten (ODbL) – ohne API-Key. Für Orte mit OpenCities-Datensatz; Orte ohne Datensatz oder bei einem Ladefehler fallen automatisch auf Satellit bzw. 3D-Modelle zurück.'
+                    : form.style === '3d'
+                      ? '3D-Karte: Straßen, Wasser, Grünflächen und extrudierte Gebäude aus OpenStreetMap – wirkt wie ein Stadtmodell und lässt sich von allen Seiten umkreisen.'
+                      : 'Satellit: echte Satelliten- und Luftaufnahmen von Esri, mit 3D-Terrain in den Bergen. Bauwerke mit kuratiertem 3D-Modell (z. B. Taj Mahal, Eiffelturm, Kolosseum …) werden als frei lizenzierte 3D-Modelle von allen Seiten gezeigt; übrige Bauwerke wechseln auf die 3D-Karte.'}
               </p>
             </div>
+
+            {form.style === 'opencities3d' && (
+              <div className="setting opencities-info" data-opencities-info>
+                <p className="field-hint">
+                  OpenCities 3D benötigt keinen API-Key. Die Show blendet den Quellen- und Lizenzhinweis
+                  je Ort sichtbar ein: <strong>Map: OpenCities (opencities.dev), © OpenStreetMap-Mitwirkende
+                  und weitere Quellen, Daten unter der ODbL 1.0</strong>. Die OpenCities-Software steht unter
+                  der MIT-Lizenz (© William Zhu and OpenCities contributors); Avatare, Porträts und Musik
+                  von OpenCities werden nicht verwendet.
+                </p>
+                <p className="field-hint">
+                  <a className="text-link" href="https://opencities.dev" target="_blank" rel="noreferrer">
+                    opencities.dev <Icon name="external" size={12} />
+                  </a>
+                  {' '}·{' '}
+                  <a className="text-link" href="https://github.com/william-wei-zhu/opencities/blob/main/ATTRIBUTION.md" target="_blank" rel="noreferrer">
+                    OpenCities-Attribution <Icon name="external" size={12} />
+                  </a>
+                  {' '}·{' '}
+                  <a className="text-link" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
+                    ODbL 1.0 <Icon name="external" size={12} />
+                  </a>
+                </p>
+              </div>
+            )}
 
             {form.style === 'google3d' && (
             <div className="setting google-access">

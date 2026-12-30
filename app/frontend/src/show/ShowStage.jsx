@@ -3,6 +3,7 @@ import * as maplibregl from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { modelConfig, modelAsset, modelPoses } from './models.js'
+import { openCitiesPlaceKey, openCitiesTarget } from './opencitiesPlaces.js'
 
 // MapLibre 6 liefert den Worker als separate Datei – Vite muss ihn mit ausliefern
 maplibregl.setWorkerUrl(maplibreWorkerUrl)
@@ -367,6 +368,18 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey 
   const [GoogleComp, setGoogleComp] = useState(null)
   const [googleShown, setGoogleShown] = useState(false)
   const [googleAttrib, setGoogleAttrib] = useState('')
+  // Optionale OpenCities-3D-Bühne (Show-Stil „opencities3d“, ohne API-Key).
+  // Daten unter ODbL; Orte ohne geprüften Datensatz fallen auf die Karte zurück.
+  const openCitiesStageRef = useRef(null)
+  const openCitiesActiveRef = useRef(false)
+  const openCitiesImportRef = useRef(false)
+  const openCitiesImportFailedRef = useRef(false)
+  const openCitiesEngineFailedRef = useRef(false)
+  const openCitiesFailedRef = useRef(new Set())
+  const pendingOpenCitiesCallsRef = useRef([])
+  const [OpenCitiesComp, setOpenCitiesComp] = useState(null)
+  const [openCitiesShown, setOpenCitiesShown] = useState(false)
+  const [openCitiesAttrib, setOpenCitiesAttrib] = useState('')
   googleKeyRef.current = googleKey || ''
   showRef.current = show
   onReadyRef.current = onReady
@@ -403,6 +416,68 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey 
         if (last?.place) goToRef.current?.(last.place, { ...last.opts, _skipGoogle: true })
       })
   }, [])
+
+  const loadOpenCitiesStage = useCallback(() => {
+    if (openCitiesImportRef.current) return
+    openCitiesImportRef.current = true
+    import('./OpenCitiesStage.jsx')
+      .then((mod) => { setOpenCitiesComp(() => mod.default) })
+      .catch((err) => {
+        openCitiesImportRef.current = false
+        openCitiesImportFailedRef.current = true
+        console.error('WeltBlick: OpenCities-3D-Bühne konnte nicht geladen werden', err)
+        openCitiesActiveRef.current = false
+        setOpenCitiesShown(false)
+        setOpenCitiesAttrib('')
+        onViewRef.current?.('map')
+        const last = lastRequestRef.current
+        if (last?.place) goToRef.current?.(last.place, { ...last.opts, _skipOpenCities: true })
+      })
+  }, [])
+
+  const callOpenCities = (fn) => {
+    const api = openCitiesStageRef.current
+    if (api) fn(api)
+    else pendingOpenCitiesCallsRef.current.push(fn)
+  }
+  const handleOpenCitiesMounted = useCallback(() => {
+    const queue = pendingOpenCitiesCallsRef.current
+    pendingOpenCitiesCallsRef.current = []
+    const api = openCitiesStageRef.current
+    if (api) queue.forEach((fn) => fn(api))
+  }, [])
+  const handleOpenCitiesAttribution = useCallback((text) => {
+    setOpenCitiesAttrib(text || '')
+  }, [])
+  const handleOpenCitiesError = useCallback((message, placeKey) => {
+    if (placeKey == null) {
+      openCitiesEngineFailedRef.current = true
+    } else {
+      openCitiesFailedRef.current.add(placeKey)
+    }
+    if (!openCitiesActiveRef.current) return
+    openCitiesActiveRef.current = false
+    setOpenCitiesShown(false)
+    setOpenCitiesAttrib('')
+    console.warn('WeltBlick: OpenCities 3D nicht verfügbar – Karte wird als Ersatz gezeigt.', message)
+    callOpenCities((api) => api.hide(true))
+    onViewRef.current?.('map')
+    const last = lastRequestRef.current
+    if (last?.place) goToRef.current?.(last.place, { ...last.opts, _skipOpenCities: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    // Stil erneut gewählt → frühere Fehlversuche (z. B. Offline-Start) vergessen.
+    if (show?.style === 'opencities3d') {
+      openCitiesFailedRef.current.clear()
+      openCitiesEngineFailedRef.current = false
+      if (openCitiesImportFailedRef.current) {
+        openCitiesImportFailedRef.current = false
+        openCitiesImportRef.current = false
+      }
+    }
+  }, [show?.style])
 
   const callGoogle = (fn) => {
     const api = googleStageRef.current
@@ -797,8 +872,14 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey 
       clearTimers()
       pendingModelCallsRef.current = []
       pendingGoogleCallsRef.current = []
+      pendingOpenCitiesCallsRef.current = []
 
       const activeShow = showRef.current || {}
+      const rawInterval = Number(opts.interval) || 0
+      const intervalSec = Math.max(2, rawInterval || 20)
+      const stageIntervalSec = Math.max(2, rawInterval || 45)
+      const transitionSec = Math.min(15, Math.max(0.5, Number(opts.transition) || 2))
+      const transitionMs = opts.instant ? 0 : (opts.effect === 'fly' ? 600 : Math.round(Math.min(1800, Math.max(350, transitionSec * 380))))
 
       // Optionaler Google-3D-Modus: Show-Stil „google3d“ + gespeicherter Key.
       // Die Karte bleibt darunter als Satellit-Fallback synchron am Ort.
@@ -806,6 +887,57 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey 
         && activeShow.style === 'google3d'
         && Boolean(googleKeyRef.current)
         && !googleFailedRef.current
+      // OpenCities-3D-Modus: Show-Stil „opencities3d“ + geprüfter Ortsdatensatz.
+      // Kein Key nötig; die Karte bleibt als Satellit-Fallback synchron am Ort.
+      const openCitiesKey = openCitiesPlaceKey(place)
+      const openCitiesDest = activeShow.style === 'opencities3d' ? openCitiesTarget(place) : null
+      const wantOpenCities = !opts._skipOpenCities
+        && activeShow.style === 'opencities3d'
+        && Boolean(openCitiesDest?.id)
+        && !openCitiesImportFailedRef.current
+        && !openCitiesEngineFailedRef.current
+        && !openCitiesFailedRef.current.has(openCitiesKey)
+      if (wantOpenCities) {
+        if (modelActiveRef.current) {
+          modelActiveRef.current = false
+          callModel((api2) => api2.hide(true))
+        }
+        if (googleActiveRef.current) {
+          googleActiveRef.current = false
+          setGoogleShown(false)
+          setGoogleAttrib('')
+          callGoogle((api2) => api2.hide(true))
+        }
+        const rawZoom = Number(place.zoom) || 13
+        const rawPitch = clampPitch(Number(place.pitch ?? 55))
+        const rawBearing = Number(place.bearing) || 0
+        applyShotStyle({ style: 'satellite' })
+        try {
+          map.jumpTo({
+            center: [Number(place.lng), Number(place.lat)],
+            zoom: clampZoom(rawZoom - 1),
+            pitch: rawPitch,
+            bearing: rawBearing,
+          })
+        } catch { /* Karte noch nicht bereit */ }
+        openCitiesActiveRef.current = true
+        setOpenCitiesShown(true)
+        setOpenCitiesAttrib('')
+        onViewRef.current?.('opencities')
+        loadOpenCitiesStage()
+        callOpenCities((api3) => api3.enter(place, openCitiesDest, {
+          intervalSec: stageIntervalSec,
+          motion: opts.motion,
+          transitionMs,
+        }))
+        return
+      }
+      if (openCitiesActiveRef.current) {
+        openCitiesActiveRef.current = false
+        setOpenCitiesShown(false)
+        setOpenCitiesAttrib('')
+        callOpenCities((api2) => api2.hide(true))
+      }
       if (wantGoogle) {
         if (modelActiveRef.current) {
           modelActiveRef.current = false
@@ -827,11 +959,8 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey 
         setGoogleShown(true)
         onViewRef.current?.('google')
         loadGoogleStage()
-        const intervalSec = Math.max(2, Number(opts.interval) || 45)
-        const transitionSec = Math.min(15, Math.max(0.5, Number(opts.transition) || 2))
-        const transitionMs = opts.instant ? 0 : (opts.effect === 'fly' ? 600 : Math.round(Math.min(1800, Math.max(350, transitionSec * 380))))
         callGoogle((api3) => api3.enter(place, {
-          intervalSec,
+          intervalSec: stageIntervalSec,
           motion: opts.motion,
           transitionMs,
         }))
@@ -854,9 +983,8 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey 
       // kein unsichtbarer WebGL-Canvas weiterrendert, wenn der Ort übersprungen wird.
       if (!modelActiveRef.current) callModel((api2) => api2.hide(true))
 
-      const intervalSec = Math.max(2, Number(opts.interval) || 20)
       const intervalMs = intervalSec * 1000
-      const requestedTransitionSec = Math.min(Math.max(0.5, Number(opts.transition) || 2), 15)
+      const requestedTransitionSec = transitionSec
       const motionOpt = ['orbit', 'zoom', 'still'].includes(opts.motion) ? opts.motion : 'orbit'
       const perspectives = opts.perspectives !== false
       const buildingsEnabled = activeShow.buildings !== false
@@ -1073,6 +1201,22 @@ const ShowStage = forwardRef(function ShowStage({ show, initialPlace, googleKey 
     <div className="show-stage">
       <div ref={containerRef} className="show-map" />
       {ModelComp && <ModelComp ref={modelStageRef} onMounted={handleModelMounted} />}
+      {OpenCitiesComp && (
+        <OpenCitiesComp
+          ref={openCitiesStageRef}
+          onMounted={handleOpenCitiesMounted}
+          onError={handleOpenCitiesError}
+          onAttribution={handleOpenCitiesAttribution}
+        />
+      )}
+      {openCitiesShown && (
+        <div className="opencities-attrib" data-opencities-attrib>
+          <span className="opencities-wordmark">OpenCities</span>
+          <span className="opencities-attrib-text">
+            {openCitiesAttrib || 'Map: OpenCities (opencities.dev), © OpenStreetMap contributors, data under the ODbL'}
+          </span>
+        </div>
+      )}
       {GoogleComp && googleKey && (
         <GoogleComp
           key={googleKey}

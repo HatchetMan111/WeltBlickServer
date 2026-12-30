@@ -4,21 +4,23 @@
 
 **WeltBlick** verwandelt jeden Bildschirm in ein Fenster zur Welt: Ausgewählte Orte werden als
 ruhige Satellitenflüge, als plastische **3D-Karte** mit 3D-Terrain, als **echte 3D-Modelle**
-frei lizenzierter Wahrzeichen (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …) oder –
-optional mit eigenem Google-API-Key – als fotorealistische **Google-3D-Umgebung**
-(Photorealistic 3D Tiles) angezeigt – endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort
+frei lizenzierter Wahrzeichen (Taj Mahal, Eiffelturm, Kolosseum, Big Ben, Golden Gate …), als
+frei zugängliche **OpenCities-3D-Stadtmodelle** (ohne API-Key) oder – optional mit eigenem
+Google-API-Key – als fotorealistische **Google-3D-Umgebung** (Photorealistic 3D Tiles) angezeigt –
+endlos, wie ein Kunstwerk oder Bildschirmschoner. Jeder Ort
 wird dabei aus **mehreren Perspektiven** gezeigt (Weitwinkel → ruhiger Rundumblick mit ca. 8°/s →
 Detail), damit man Landschaft und Bauwerk von allen Seiten gut erkennt. Kuratierte Wahrzeichen
 werden als plastische 3D-Modelle langsam umkreist; alle übrigen Bauwerke mit guter
 OpenStreetMap-Geometrie wechseln für die Nahansicht auf die 3D-Karte. Die Orte stellst du aus
 einem kuratierten Katalog zusammen oder fügst eigene per Google-Maps-Link, Suche oder Koordinaten
 hinzu. Pro Show legst du fest, **wie oft gewechselt wird** (5–900 Sekunden, Standard 45 s; die
-Beispiel-Shows laufen mit 45–60 s), ob Satellit, 3D-Karte oder Google 3D, wie der Übergang
-aussieht und wie sich die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
+Beispiel-Shows laufen mit 45–60 s), ob Satellit, 3D-Karte, OpenCities 3D oder Google 3D, wie der
+Übergang aussieht und wie sich die Kamera bewegt. Zehn Beispiel-Shows sind sofort spielbereit.
 
 Läuft als schlanker **LXC-Container** auf Proxmox VE (FastAPI + React/Vite + SQLite + Three.js,
-eigener systemd-Service, keine Docker-Abhängigkeit). Ohne eigenen Google-API-Key läuft alles
-lokal mit freien Kartenquellen; der Google-3D-Stil ist eine optionale Zusatzansicht.
+eigener systemd-Service, keine Docker-Abhängigkeit). Ohne eigenen Google-API-Key stehen alle
+Kartenstile offen; OpenCities 3D und Google 3D laden ihre Szenen online, die übrigen Ansichten
+nutzen freie Kartenquellen.
 
 | Show-Ansicht (Vollbild) | Mobil |
 |---|---|
@@ -73,9 +75,11 @@ Nach der Installation:
     voller 360°-Kreis), unter 14 s oder bei „Ruhig“ nur eine Perspektive
   - **Kartenstil:** **Satellit** (echte Luftaufnahmen von Esri + 3D-Terrain), **3D-Karte**
     (Vektorkarte von OpenFreeMap mit plastisch extrudierten Gebäuden, Straßen, Flüssen, Parks und
-    Ortsnamen – wirkt wie ein Stadtmodell) oder **Google 3D** (optionale fotorealistische
-    Photorealistic 3D Tiles von Google mit eigenem API-Key; ohne Key oder bei Fehlern automatisch
-    Satellit als Fallback, siehe [Google 3D](#google-3d-optional))
+    Ortsnamen – wirkt wie ein Stadtmodell), **OpenCities 3D** (frei zugängliche 3D-Stadtmodelle
+    von OpenCities ohne API-Key, Daten unter ODbL; nicht zugeordnete Orte fallen automatisch auf
+    Satellit/3D-Karte zurück, siehe [OpenCities 3D](#opencities-3d-ohne-api-key)) oder **Google 3D**
+    (optionale fotorealistische Photorealistic 3D Tiles von Google mit eigenem API-Key; ohne Key
+    oder bei Fehlern automatisch Satellit als Fallback, siehe [Google 3D](#google-3d-optional))
   - **3D-Gebäude & 3D-Modelle:** Kuratierte, frei lizenzierte **3D-Modelle** für Taj Mahal,
     Eiffelturm, Kolosseum, Akropolis, Chichén Itzá, Freiheitsstatue, Big Ben, Golden Gate Bridge
     und Christusstatue (GLB von Poly Pizza bzw. prozeduraler Taj Mahal, Three.js-Bühne mit
@@ -91,9 +95,10 @@ Nach der Installation:
   - **3D-Terrain**, Karten-Labels, Titel/Beschreibung (Overlay), Ortszeit
   - Reihenfolge der Orte (hoch/runter), Duplizieren, Löschen
 - **Show-Seite (Vollbild/Stream):** Satellit oder 3D-Karte + 3D-Terrain über MapLibre, davor eine
-  eigene **3D-Modellbühne** (Three.js / React Three Fiber) für die kuratierten Wahrzeichen – oder
-  optional die **Google-3D-Bühne** (`3d-tiles-renderer`, Photorealistic 3D Tiles) mit
-  API-Key; langsame
+  eigene **3D-Modellbühne** (Three.js / React Three Fiber) für die kuratierten Wahrzeichen, die
+  optionale **OpenCities-3D-Bühne** (`opencities`/Three.js, ohne API-Key, mit sichtbarem
+  Quellen-/ODbL-Credit) oder optional die **Google-3D-Bühne** (`3d-tiles-renderer`,
+  Photorealistic 3D Tiles) mit API-Key; langsame
   Kamera mit mehreren Blickwinkeln pro Ort (ruhiger Rundumblick, ca. 8°/s), großer Titel + lesbare
   Beschreibung, Fortschrittsbalken, Ortszeit, Tastatur- und Touch-Steuerung, Wake Lock (Bildschirm
   bleibt wach, wo der Browser es erlaubt).
@@ -210,6 +215,56 @@ Tiles“ bzw. den von Google gelieferten Copyright-Text.
   Software-Renderern (Headless/SwiftShader) deutlich langsamer; die Bühne wird wie die
   Modellbühne erst bei Bedarf geladen.
 
+### OpenCities 3D (ohne API-Key)
+
+Der vierte Kartenstil **OpenCities 3D** zeigt Städte, Wahrzeichen und Nationalparks als frei
+zugängliche 3D-Szene von [OpenCities](https://opencities.dev) – mit Gebäuden, Straßen, Wasser,
+Gelände und Bäumen. Die Daten stammen aus dem OpenCities-Projekt (Code MIT, Stadt- und
+Kartendaten ODbL 1.0, © OpenStreetMap-Mitwirkende und weitere Quellen je Ort). WeltBlick lädt
+die Szene im Browser über das npm-Paket `opencities` 0.2.1 (`loadCity` aus `opencities/three`)
+in einem eigenen, lazy geladenen Three.js-Chunk (`OpenCitiesStage.jsx`) – **ohne API-Key,
+Konto oder Google-Dienste**. Verwendet werden nur die im Editor geprüften Zuordnungen aus
+`app/frontend/src/show/opencitiesPlaces.js`; die Kamera übernimmt Bewegung (Orbit / Sanfter
+Zoom / Ruhig) und Takt aus der Show.
+
+**Abgedeckte Orte (geprüfte Zuordnung in `opencitiesPlaces.js`):**
+
+- **Städte:** New York, Dubai, Singapur, Hongkong, Tokio, Marrakesch, Amsterdam, Prag, Budapest
+- **Wahrzeichen:** Eiffelturm, Sagrada Família, Kolosseum, Sydney Opera, Big Ben, Tower Bridge,
+  Kölner Dom, Golden Gate Bridge, Christusstatue, Burj Khalifa, Pyramiden von Gizeh, Tafelberg
+- **Naturwunder:** Petra, Mount Everest, Mount Fuji, Milford Sound, Grand Canyon
+- **Nicht zugeordnet** (z. B. Venedig, Shanghai, Istanbul, Florenz, Machu Picchu oder
+  Banff/Lake Louise, das außerhalb des Banff-Ausschnitts liegt): Diese Orte fallen automatisch
+  auf den gewohnten Satellit-/3D-Kartenablauf mit kuratierten 3D-Modellen zurück.
+
+**Fallback & Verhalten:** Fehlt die Zuordnung, schlägt der Abruf fehl, ist die Szene nach 25 s
+noch nicht geladen oder steht kein WebGL zur Verfügung, blendet die Bühne aus und die Show
+läuft mit dem synchron am Ort stehenden Satellitenbild, den vorhandenen 3D-Modellen und der
+3D-Karte weiter. Ein Fehler wird nur für den betroffenen Ort gemerkt; andere OpenCities-Orte
+versuchen es weiter. Die Szenendateien (ca. 1,5–12 MB je Ort) werden nur bei aktivem Stil
+direkt von `opencities.dev` bzw. `maps.opencities.dev` geladen (Online-Pflicht, nicht im
+Service-Worker-Cache) und nach dem Ortswechsel wieder freigegeben.
+
+**Sichtbare Attribution & Lizenzen:**
+
+- Der `city.credit`-Hinweis von OpenCities wird dauerhaft oben rechts eingeblendet und nennt
+  **Map: OpenCities (opencities.dev)**, **© OpenStreetMap contributors**, alle ortsspezifischen
+  `sources` aus `place.json` (z. B. IGN/BD TOPO für Paris, Terrain Tiles, Stadt- und
+  Landmarken-Quellen) sowie **data under the ODbL** mit Lizenz-URL.
+- Zusätzlich nennt die Karten-Attribution der Show „OpenCities 3D · Karte: OpenCities
+  (opencities.dev) · Daten © OpenStreetMap-Mitwirkende · ODbL 1.0“.
+- Der Show-Editor zeigt bei Auswahl von „OpenCities 3D“ einen Lizenz- und Attributionshinweis
+  mit Links zu OpenCities, zum Attributionsleitfaden und zur ODbL; ein API-Key-Feld gibt es
+  nicht.
+- Die MIT-Lizenz von OpenCities (© 2026 William Zhu and OpenCities contributors), der
+  vollständige ODbL-Text und eine Zusammenfassung liegen unter
+  [`app/frontend/public/opencities/`](app/frontend/public/opencities/) und werden als
+  `/opencities/LICENSE`, `/opencities/DATA-LICENSE.md` und `/opencities/NOTICE.md`
+  mit ausgeliefert. Avatare, Porträts und Musik von opencities.dev werden nicht verwendet.
+- **Datenschutz:** Bei OpenCities-3D-Shows kontaktiert der Browser `opencities.dev` und
+  `maps.opencities.dev` und übermittelt dabei die IP-Adresse; Keys oder Kontodaten werden nicht
+  übertragen. Ohne OpenCities-3D-Shows finden keine Verbindungen dorthin statt.
+
 ### Bildschirm-Modus / „Stream“
 
 Die Show ist einfach eine URL – kein Abo, keine App:
@@ -303,6 +358,8 @@ WeltBlickServer/
 │   ├── src/show/ShowStage.jsx    # MapLibre: Esri-Satellit + OpenFreeMap 3D-Karte, Terrain, Shot-Sequenzen
 │   ├── src/show/ModelStage.jsx   # 3D-Modellbühne: GLB-Loader/Merge + prozeduraler Taj Mahal, Kamera-Orbit
 │   ├── src/show/GoogleStage.jsx  # optionale Google-3D-Bühne (Photorealistic 3D Tiles, 3d-tiles-renderer)
+│   ├── src/show/OpenCitiesStage.jsx # OpenCities-3D-Bühne (opencities/three, ohne Key, ODbL-Credit)
+│   ├── src/show/opencitiesPlaces.js # geprüfte Zuordnung WeltBlick-Ort → OpenCities-Datensatz + Radius
 │   ├── src/show/models.js        # OSM-3D-Presets + kuratierte 3D-Modelle, Lizenzen, Kameraposen
 │   ├── src/show/taj/             # MIT-Ausschnitt „Open Taj Mahal 3D“ (prozedurale Geometrie/Texturen)
 │   └── public/                   # Manifest, Service Worker, Icons, draco/*, models/*.glb + CREDITS.md
@@ -323,7 +380,10 @@ WeltBlickServer/
   Für Google 3D: `3d-tiles-renderer` 0.5.5 (`TilesRenderer`, `GoogleCloudAuthPlugin`,
   `ReorientationPlugin`, `TilesFadePlugin`, `GLTFExtensionsPlugin` + `DRACOLoader`) in einem
   eigenen, lazy geladenen Chunk (`GoogleStage`, ~122 KB gzip ~38 KB), nur bei `google3d`-Shows mit
-  Key. Keine UI-Bibliothek, kein Tracking, keine externen Fonts.
+  Key. Für OpenCities 3D: `opencities` 0.2.1 (MIT, Export `opencities/three` → `loadCity`) in
+  einem eigenen, lazy geladenen Chunk (`OpenCitiesStage`, ~90 KB gzip ~36 KB) plus
+  gemeinschaftlichem Three.js-Chunk, nur bei `opencities3d`-Shows mit zugeordnetem Ort. Keine
+  UI-Bibliothek, kein Tracking, keine externen Fonts.
 - **3D-Modelle:** GLB-Dateien liegen unter `app/frontend/public/models/` (zusammen ~10 MB) und
   werden über `/models/<name>.glb` mit `Content-Type: model/gltf-binary` ausgeliefert. Beim Laden
   werden Poly-Pizza-Exporte mit hunderten Einzelmeshes je Material/Attributen zusammengeführt, auf
@@ -347,18 +407,27 @@ WeltBlickServer/
   abgeleitet; die Szene rendert nur bei sichtbarer Bühne. Fehler beim Root-Tileset oder
   Auth-/Kachelfehler (HTTP 400/401/403/404, Timeout 25 s) melden `ShowStage` den Fallback auf
   Satellit. Der Draco-Decoder (drei Dateien, ~760 KB) liegt unter `public/draco/`.
+- **OpenCities 3D:** `OpenCitiesStage.jsx` ruft `loadCity(id, { at, radius })` aus
+  `opencities/three` auf und rendert die gelieferte Three.js-Gruppe in einer eigenen Szene
+  (Ursprung = geladene Ortskoordinaten, x nach Osten, y oben, z nach Süden; Hemisphere- plus
+  zwei Directional-Lichter, Nebel). `opencitiesPlaces.js` ordnet 9 Städte, 12 Wahrzeichen und
+  5 Naturorte OpenCities-Datensätzen samt Radius (800–3500 m) zu. Die Kamera folgt Bewegung und
+  Intervall der Show; `city.credit` wird sichtbar oben rechts eingeblendet. 25-s-Lade-Timeout,
+  Fehler-/Unmapped-Fallback auf die darunterliegende Karte, Freigabe der Geometrie beim Wechsel.
 - **Sicherheit:** Keine Authentifizierung – gedacht für das eigene LAN. Port 8797 nicht ins
   Internet freigeben. Der Google-Link-Import kontaktiert nur Google-Hosts (kein SSRF) und
   Nominatim wird nur auf Nutzeraktion angefragt. Der optionale Google-Key wird nur maskiert in der
   Verwaltung angezeigt und nur an Zuschauer von `google3d`-Shows ausgeliefert (technisch im Browser
   sichtbar, siehe [Google 3D](#google-3d-optional)); er liegt im Klartext in der SQLite-Datenbank.
+  OpenCities 3D benötigt keinen Key; der Browser lädt Szenendaten nur bei diesem Stil von
+  `opencities.dev`/`maps.opencities.dev`.
 
 ## Tests & Verifikation
 
 Alles ohne Proxmox lauffähig:
 
 ```bash
-# Backend-/API-/Parser-Tests (23 Tests, ohne Netz)
+# Backend-/API-/Parser-Tests (24 Tests, ohne Netz)
 .venv/bin/python -m pytest harness/test_api.py -q      # oder: pip install pytest
 
 # Mock-PVE-Harness für den Installer (64 Checks, ohne Proxmox)
@@ -387,12 +456,16 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Urheber-/CC-BY-Attribution, helle Aufnahme), **Terrain-Regression** (Machu-Picchu-Orbit bleibt
   sichtbar, kein schwarzer Canvas), **Google 3D** (Fallback ohne Key auf Satellit; mit Test-Key
   wird die Bühne sichtbar geladen, fordert Kacheln mit `key=…` an und fällt bei abgebrochenen
-  Kachel-Requests wieder auf Satellit zurück – ohne echten Google-Key), **Admin-Abläufe**
+  Kachel-Requests wieder auf Satellit zurück – ohne echten Google-Key), **OpenCities 3D**
+  (Editor-Stil und Lizenzhinweis ohne Key-Panel, echter Petra-Datensatz mit sichtbarer Bühne,
+  WebGL-Canvas, `city.credit` inkl. OSM, ODbL und Petra-Quelle, helle Aufnahme; ungemappter Ort
+  Venedig blendet die Bühne aus und fällt auf Satellit/3D-Karte zurück; gemockter Netzwerkfehler
+  und 25-s-Timeout-Fallback auf Satellit – alles ohne JS-Fehler), **Admin-Abläufe**
   (Ort anlegen/bearbeiten/löschen, Google-Link-Import, Show anlegen, Orte wählen, Kartenstil
   Satellit/3D-Karte/Google 3D, Google-Key speichern/maskiert anzeigen/entfernen, 3D-Gebäude-Schalter,
   Intervall setzen, speichern, öffentliche Show, löschen), Übergangsdauer (Überblenden/Flug),
   Modellwechsel Eiffelturm → Big Ben (Attribution schaltet mit um) und Leertaste auf fokussierten
-  Schaltflächen. **Aktueller Stand: 295/295 Checks grün** (lokal und live).
+  Schaltflächen. **Aktueller Stand: 327/327 Checks grün** (lokal; live nach Update).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -596,6 +669,15 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   von Zuschauern einer `google3d`-Show sichtbar (clientseitige Kachel-Abrufe); deshalb unbedingt
   per HTTP-Referrer und Map-Tiles-API beschränken und Kostenlimits setzen. Sketchfab bietet
   passende CC-Modelle, Downloads erfordern aber Login/Token und werden hier nicht umgangen.
+- **OpenCities 3D:** Deckt nur die in `opencitiesPlaces.js` geprüften 26 Orte ab; andere Orte
+  nutzen den normalen Satellit-/3D-Kartenablauf. Die Szenen werden bei jedem Ortswechsel live
+  von `opencities.dev`/`maps.opencities.dev` geladen (~1,5–12 MB, Online-Pflicht) und nicht vom
+  Service Worker gecacht; bei Netzwerkfehlern oder nach 25 s Timeout blendet die Bühne aus und
+  die Karte übernimmt. Ortsfremde Quellen werden über den `city.credit`-Hinweis automatisch
+  mitgenannt; Avatare, Porträts und Musik von opencities.dev sind bewusst nicht eingebunden.
+  Die OpenCities-Daten stehen unter ODbL 1.0 – Wer die Daten selbst weiterverbreitet oder
+  verändert, muss Quellen nennen und Änderungen unter ODbL teilen; WeltBlick zeigt sie nur live
+  an und verändert sie nicht.
 - **OpenStreetMap-3D-Nahansicht (Fallback):** Die 3D-Nahansichten auf der 3D-Karte sind
   OpenStreetMap-Massivmodelle (Dächer, Kuppelstufen, Türme als Extrusionen), keine Fotogrammetrie;
   Details wie Ornamente fehlen. Die Presets in `app/frontend/src/show/models.js` wählen
@@ -614,7 +696,11 @@ MIT – siehe [LICENSE](LICENSE). Der prozedurale Taj Mahal stammt aus
 steht unter MIT (Volltext: `app/frontend/src/show/taj/LICENSE`). Die GLB-Modelle stehen unter
 CC BY 3.0 bzw. CC0 1.0 – Urheber, Quellen und Lizenztexte sind in
 [`app/frontend/public/models/CREDITS.md`](app/frontend/public/models/CREDITS.md) aufgeführt und
-werden in der Show-Ansicht eingeblendet. Karten- und Terrain-Daten unterliegen den Lizenzen der
-jeweiligen Anbieter (Esri, Maxar, Earthstar Geographics, OpenFreeMap/OpenMapTiles,
-OpenStreetMap/Nominatim, AWS/Mapzen Terrain Tiles); die Attribution ist in der Show-Ansicht
-eingebunden.
+werden in der Show-Ansicht eingeblendet. Die optionale OpenCities-3D-Ansicht nutzt das Paket
+`opencities` 0.2.1 unter der MIT-Lizenz (© 2026 William Zhu and OpenCities contributors,
+Volltext und Hinweise unter [`app/frontend/public/opencities/`](app/frontend/public/opencities/));
+die live geladenen Stadt- und Kartendaten stehen unter der ODbL 1.0 (© OpenStreetMap-Mitwirkende
+und weitere Quellen je Ort) und werden mit dem vollständigen `city.credit`-Hinweis in der Show
+genannt. Karten- und Terrain-Daten unterliegen den Lizenzen der jeweiligen Anbieter (Esri, Maxar,
+Earthstar Geographics, OpenFreeMap/OpenMapTiles, OpenStreetMap/Nominatim, AWS/Mapzen Terrain
+Tiles); die Attribution ist in der Show-Ansicht eingebunden.

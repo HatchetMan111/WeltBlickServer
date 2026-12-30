@@ -22,7 +22,7 @@ import db
 import geocode
 from catalog import CATEGORIES, CATEGORY_KEYS
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 GOOGLE_KEY_META = "google_maps_api_key"
 BASE_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = Path(os.environ.get("WELTBLICK_DIST", str(BASE_DIR / "app" / "frontend" / "dist")))
@@ -122,7 +122,7 @@ class ShowSettings(BaseModel):
     clock: bool = True
     perspectives: bool = True
     buildings: bool = True
-    style: Literal["satellite", "3d", "google3d"] = "satellite"
+    style: Literal["satellite", "3d", "google3d", "opencities3d"] = "satellite"
     place_ids: list[int] = Field(default_factory=list)
 
     @field_validator("name")
@@ -157,7 +157,7 @@ class ShowUpdate(BaseModel):
     clock: bool | None = None
     perspectives: bool | None = None
     buildings: bool | None = None
-    style: Literal["satellite", "3d", "google3d"] | None = None
+    style: Literal["satellite", "3d", "google3d", "opencities3d"] | None = None
     place_ids: list[int] | None = None
 
     @field_validator("name")

@@ -2004,6 +2004,79 @@ kbd {
   opacity: 1;
 }
 
+/* OpenCities-3D-Bühne (Show-Stil opencities3d, ohne API-Key, Daten ODbL) */
+.opencities-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  background: #dbe7f2;
+  transition-property: opacity;
+  transition-timing-function: ease;
+  transition-duration: 0.65s;
+}
+
+.opencities-stage.is-visible {
+  opacity: 1;
+}
+
+.opencities-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+}
+
+.opencities-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.86rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(16, 26, 38, 0.66);
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.55);
+}
+
+.opencities-attrib {
+  position: absolute;
+  right: clamp(12px, 2vw, 26px);
+  top: max(62px, calc(env(safe-area-inset-top) + 48px));
+  z-index: 7;
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 7px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(9, 11, 15, 0.58);
+  backdrop-filter: blur(8px);
+  font-size: 10px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.82);
+  pointer-events: none;
+  max-width: min(680px, 72vw);
+  text-align: right;
+}
+
+.opencities-wordmark {
+  flex: none;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff;
+  font-size: 11px;
+}
+
+.opencities-attrib-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Google-Photorealistic-3D-Bühne (optional, nur mit API-Key) */
 .google-stage {
   position: absolute;

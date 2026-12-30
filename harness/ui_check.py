@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -809,6 +810,218 @@ def run_google3d_checks(browser, base: str, shots: Path):
         ctx.close()
 
 
+def run_opencities3d_checks(browser, base: str, shots: Path):
+    """OpenCities-3D-Stil: Editor, echte Szene (Petra), Fallbacks für ungemappte Orte, Fehler und Timeout."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    page_errors: list[str] = []
+    page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+    places = page.request.get(base + "/api/places").json()
+    petra = next((p for p in places if p["slug"] == "petra"), None)
+    venice = next((p for p in places if p["slug"] == "venedig"), None)
+    check("OpenCities 3D: Testorte Petra/Venedig vorhanden", bool(petra and venice))
+    if not petra or not venice:
+        ctx.close()
+        return
+    show = None
+    try:
+        created = page.request.post(base + "/api/shows", data={
+            "name": "UI Test OpenCities3D", "interval": 45, "transition": 2, "effect": "fade",
+            "motion": "orbit", "perspectives": False, "style": "opencities3d", "terrain": False,
+            "labels": False, "overlay": True, "clock": False, "buildings": True,
+            "place_ids": [petra["id"], venice["id"]],
+        })
+        check("OpenCities 3D: Show mit Stil opencities3d anlegbar", created.ok, str(created.status))
+        if not created.ok:
+            return
+        show = created.json()
+        url = f"{base}/show/{show['slug']}?place={petra['id']}&interval=120"
+
+        # Editor: vierter Stil, Hinweis/Lizenzen, kein Key-Panel, speicherbar
+        page.goto(f"{base}/shows/{show['id']}", wait_until="networkidle")
+        page.wait_for_selector(".segmented", timeout=15000)
+        oc_btn = page.get_by_role("button", name="OpenCities 3D", exact=True)
+        check("OpenCities 3D: Stil im Editor wählbar", oc_btn.count() == 1)
+        check("OpenCities 3D: Stil ist im Editor aktiv", oc_btn.get_attribute("aria-pressed") == "true")
+        check("OpenCities 3D: kein Google-Key-Panel", page.locator(".google-access").count() == 0)
+        info = page.locator(".opencities-info")
+        info_text = info.inner_text() if info.count() else ""
+        check("OpenCities 3D: Lizenz-/Attributionshinweis im Editor",
+              info.count() == 1 and all(t in info_text for t in ("keinen API-Key", "ODbL", "MIT-Lizenz", "OpenStreetMap")),
+              info_text[:200])
+        hrefs = [a.get_attribute("href") or "" for a in info.locator("a").all()] if info.count() else []
+        check("OpenCities 3D: Editor verlinkt OpenCities, Attribution und ODbL",
+              any("opencities.dev" in h for h in hrefs)
+              and any("ATTRIBUTION.md" in h for h in hrefs)
+              and any("opendatacommons.org/licenses/odbl" in h for h in hrefs),
+              str(hrefs))
+        page.get_by_role("button", name="Satellit", exact=True).click()
+        wait_settled(page, 200)
+        check("OpenCities 3D: Hinweis verschwindet bei anderem Stil", page.locator(".opencities-info").count() == 0)
+        oc_btn.click()
+        wait_settled(page, 200)
+        check("OpenCities 3D: Hinweis erscheint nach Auswahl", page.locator(".opencities-info").count() == 1)
+        page.get_by_role("button", name="30 s", exact=True).click()  # Änderung, damit Speichern aktiv wird
+        page.locator(".editor-actions .btn-primary").click()
+        page.wait_for_selector(".toast", timeout=10000)
+        saved = next((s for s in page.request.get(base + "/api/shows").json() if s["id"] == show["id"]), {})
+        check("OpenCities 3D: Stil wird gespeichert", saved.get("style") == "opencities3d", str(saved.get("style")))
+
+        # Echte OpenCities-Szene (Petra) laden: Bühne, Canvas, sichtbare Attribution
+        page_errors.clear()
+        page.goto(url, wait_until="domcontentloaded")
+        page.wait_for_selector(".show-title", timeout=15000)
+        page.keyboard.press("Space")  # Ortswechsel-Timer pausieren
+        loaded = True
+        try:
+            page.wait_for_selector(".opencities-stage", timeout=15000)
+            page.wait_for_function(
+                "() => { const s = document.querySelector('.opencities-stage');"
+                " return s && s.getAttribute('data-opencities-ready') === '1'"
+                " && (s.getAttribute('data-opencities-slug') || '').startsWith('jo/petra'); }",
+                timeout=45000,
+            )
+        except Exception as exc:
+            loaded = False
+            state = page.evaluate(
+                "() => { const s = document.querySelector('.opencities-stage');"
+                " return s ? {ready: s.getAttribute('data-opencities-ready'),"
+                " err: s.getAttribute('data-opencities-error'), cls: s.className} : null; }"
+            )
+            check("OpenCities 3D: realer Datensatz Petra wird geladen", False, f"{state} / {exc}")
+        if loaded:
+            check("OpenCities 3D: realer Datensatz Petra wird geladen", True)
+        wait_settled(page, 1500)
+        state = page.evaluate(
+            "() => { const s = document.querySelector('.opencities-stage');"
+            " return s ? {ready: s.getAttribute('data-opencities-ready'),"
+            " state: s.getAttribute('data-opencities-stage'), cls: s.className} : null; }"
+        )
+        check("OpenCities 3D: Bühne sichtbar und bereit",
+              bool(state and state.get("ready") == "1" and state.get("state") == "active"
+                   and "is-visible" in state.get("cls", "")), str(state))
+        check("OpenCities 3D: WebGL-Canvas sichtbar", page.locator(".opencities-stage canvas").is_visible())
+        pill = page.locator(".opencities-attrib")
+        credit = pill.inner_text() if pill.count() else ""
+        check("OpenCities 3D: sichtbare Attribution (OpenCities, OSM, ODbL, Ort)",
+              all(t in credit for t in ("OpenCities", "OpenStreetMap", "ODbL", "Petra landmarks")), credit[:240])
+        attrib = page.locator(".show-attrib").inner_text()
+        check("OpenCities 3D: Karten-Attribution nennt OpenCities und ODbL",
+              "OpenCities 3D" in attrib and "ODbL" in attrib and "OpenStreetMap" in attrib, attrib[:180])
+        shot = shots / "show-opencities3d-petra.png"
+        page.screenshot(path=str(shot))
+        bright = brightness_ok(shot, 15.0)
+        if bright is not None:
+            check("OpenCities 3D: Szene bleibt sichtbar (kein schwarzer Canvas)", bright)
+        check("OpenCities 3D: echte Szene ohne JS-Fehler", len(page_errors) == 0, "; ".join(page_errors[:3]))
+
+        # Ungemappter Ort (Venedig): Bühne aus, Satellit-Fallback, Attribution entfernt
+        page.keyboard.press("ArrowRight")
+        page.wait_for_function("() => document.querySelector('.show-title')?.innerText === 'Venedig'", timeout=15000)
+        wait_settled(page, 1500)
+        hidden = page.evaluate(
+            "() => { const s = document.querySelector('.opencities-stage');"
+            " return !s || !s.classList.contains('is-visible'); }"
+        )
+        check("OpenCities 3D: ungemappter Ort blendet Bühne aus", hidden)
+        check("OpenCities 3D: ungemappter Ort entfernt OpenCities-Attribution", page.locator(".opencities-attrib").count() == 0)
+        attrib = page.locator(".show-attrib").inner_text()
+        check("OpenCities 3D: ungemappter Ort nutzt Satellit-Fallback", "Satellit © Esri" in attrib, attrib[:180])
+        check("OpenCities 3D: Karten-Canvas bleibt sichtbar", page.locator(".maplibregl-canvas").is_visible())
+        check("OpenCities 3D: ungemappter Ort ohne JS-Fehler", len(page_errors) == 0, "; ".join(page_errors[:3]))
+        page.screenshot(path=str(shots / "show-opencities3d-unmapped-fallback.png"))
+    finally:
+        ctx.close()
+
+    # Fehler-Fallback (gemockter Netzwerkfehler für den Petra-Datensatz)
+    ctx_err = browser.new_context(viewport={"width": 1280, "height": 800})
+    page_err = ctx_err.new_page()
+    errs: list[str] = []
+    page_err.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        page_err.route(
+            re.compile(r"https://(opencities\.dev/places/jo/petra|maps\.opencities\.dev/jo/petra)/.*"),
+            lambda route: route.abort(),
+        )
+        page_err.goto(url, wait_until="domcontentloaded")
+        page_err.wait_for_selector(".show-title", timeout=15000)
+        page_err.keyboard.press("Space")
+        page_err.wait_for_selector(".opencities-stage", timeout=15000)
+        try:
+            page_err.wait_for_function(
+                "() => { const s = document.querySelector('.opencities-stage');"
+                " return s && !s.classList.contains('is-visible')"
+                " && s.getAttribute('data-opencities-ready') !== '1'; }",
+                timeout=15000,
+            )
+            hidden = True
+        except Exception:
+            hidden = False
+        check("OpenCities 3D: Ladefehler blendet Bühne aus", hidden)
+        wait_settled(page_err, 1400)
+        check("OpenCities 3D: Ladefehler entfernt OpenCities-Attribution", page_err.locator(".opencities-attrib").count() == 0)
+        attrib = page_err.locator(".show-attrib").inner_text()
+        check("OpenCities 3D: Ladefehler fällt auf Satellit zurück", "Satellit © Esri" in attrib, attrib[:180])
+        check("OpenCities 3D: Ladefehler lässt Karten-Canvas sichtbar", page_err.locator(".maplibregl-canvas").is_visible())
+        check("OpenCities 3D: Ladefehler ohne JS-Fehler", len(errs) == 0, "; ".join(errs[:3]))
+        page_err.screenshot(path=str(shots / "show-opencities3d-error-fallback.png"))
+    finally:
+        ctx_err.close()
+
+    # Timeout-Fallback (verzögerte Anfrage, per Test-Hook verkürzter Timeout)
+    ctx_to = browser.new_context(viewport={"width": 1280, "height": 800})
+    page_to = ctx_to.new_page()
+    errs_to: list[str] = []
+    page_to.on("pageerror", lambda e: errs_to.append(str(e)))
+    try:
+        page_to.add_init_script("window.__WB_OPENCITIES_TIMEOUT_MS__ = 900;")
+
+        def slow_abort(route):
+            time.sleep(2.4)
+            try:
+                route.abort()
+            except Exception:
+                pass
+
+        page_to.route(
+            re.compile(r"https://(opencities\.dev/places/jo/petra|maps\.opencities\.dev/jo/petra)/.*"),
+            slow_abort,
+        )
+        page_to.goto(url, wait_until="domcontentloaded")
+        page_to.wait_for_selector(".show-title", timeout=15000)
+        page_to.keyboard.press("Space")
+        page_to.wait_for_selector(".opencities-stage", timeout=15000)
+        try:
+            page_to.wait_for_function(
+                "() => { const s = document.querySelector('.opencities-stage');"
+                " return s && !s.classList.contains('is-visible')"
+                " && (s.getAttribute('data-opencities-error') || '').includes('rechtzeitig'); }",
+                timeout=12000,
+            )
+            timed_out = True
+        except Exception:
+            timed_out = False
+        check("OpenCities 3D: Timeout bricht das Laden ab", timed_out)
+        wait_settled(page_to, 600)
+        check("OpenCities 3D: Timeout entfernt OpenCities-Attribution", page_to.locator(".opencities-attrib").count() == 0)
+        attrib = page_to.locator(".show-attrib").inner_text()
+        check("OpenCities 3D: Timeout fällt auf Satellit zurück", "Satellit © Esri" in attrib, attrib[:180])
+        check("OpenCities 3D: Timeout lässt Karten-Canvas sichtbar", page_to.locator(".maplibregl-canvas").is_visible())
+        check("OpenCities 3D: Timeout ohne JS-Fehler", len(errs_to) == 0, "; ".join(errs_to[:3]))
+        page_to.screenshot(path=str(shots / "show-opencities3d-timeout-fallback.png"))
+    finally:
+        ctx_to.close()
+
+    # Aufräumen
+    cleanup = browser.new_context()
+    try:
+        if show:
+            cleanup.request.delete(base + f"/api/shows/{show['id']}")
+    finally:
+        cleanup.close()
+
+
 def cleanup_leftovers(page, base: str):
     """Entfernt übrig gebliebene UI-Test-Objekte aus früheren Läufen."""
     try:
@@ -985,6 +1198,8 @@ def main() -> int:
             run_model_and_terrain_checks(browser, base, shots)
             print("\n── Google 3D: Fallback ohne Key / bei Fehler ────────────")
             run_google3d_checks(browser, base, shots)
+            print("\n── OpenCities 3D: Editor, Szene, Fallbacks ──────────────")
+            run_opencities3d_checks(browser, base, shots)
             if not args.skip_admin:
                 print("\n── Admin-Abläufe ────────────────────────────────────────")
                 run_admin_checks(browser, base)

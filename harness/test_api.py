@@ -574,6 +574,30 @@ def test_interval_bounds_and_google_style_validation(client):
         client.delete(f"/api/shows/{sid}")
 
 
+def test_opencities_style_validation_without_key(client):
+    """OpenCities-3D ist ein eigener Stil ohne Key und ohne google3d-Feld."""
+    place = client.get("/api/places").json()[0]
+    assert client.post("/api/shows", json={
+        "name": "OpenCities kaputt", "style": "opencities", "place_ids": [place["id"]],
+    }).status_code == 422
+    created = client.post("/api/shows", json={
+        "name": "OpenCities Stil", "style": "opencities3d", "interval": 600, "place_ids": [place["id"]],
+    })
+    assert created.status_code == 201
+    show = created.json()
+    assert show["style"] == "opencities3d"
+    sid = show["id"]
+    try:
+        assert client.patch(f"/api/shows/{sid}", json={"style": "opencities3d"}).json()["style"] == "opencities3d"
+        pub = client.get(f"/api/show/{show['slug']}").json()
+        assert pub["show"]["style"] == "opencities3d"
+        assert "google3d" not in pub
+        assert pub["version"] == "1.6.0"
+        assert client.patch(f"/api/shows/{sid}", json={"style": "satellit"}).status_code == 422
+    finally:
+        client.delete(f"/api/shows/{sid}")
+
+
 def test_v2_default_shows_upgrade_intervals(tmp_path):
     """v2 → v3: unveränderte Standard-Intervalle werden länger, eigene Intervalle bleiben."""
     import sqlite3

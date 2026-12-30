@@ -257,7 +257,12 @@ export default function Show() {
 
   const handleStageReady = useCallback((value) => setStageReady(Boolean(value)), [])
   const handleViewChange = useCallback((view) => {
-    setActiveView(view === 'model' ? 'model' : view === 'google' ? 'google' : 'map')
+    setActiveView(
+      view === 'model' ? 'model'
+        : view === 'google' ? 'google'
+          : view === 'opencities' ? 'opencities'
+            : 'map',
+    )
   }, [])
 
   // ── Vollbild, Wake Lock, Tastatur, UI-Einblendung ──────────────────────────
@@ -436,11 +441,13 @@ export default function Show() {
           <div className="show-attrib" aria-hidden="true">
             {activeView === 'google'
               ? 'Google Photorealistic 3D Tiles · Kacheln © Google'
-              : activeView === 'model' && show?.buildings !== false && modelAsset(currentPlace)
-                ? `3D-Modell: ${modelAsset(currentPlace).credit}`
-                : show?.style === '3d'
-                  ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
-                  : 'Satellit © Esri, Maxar, Earthstar Geographics · 3D-Modell © OpenFreeMap/OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'}
+              : activeView === 'opencities'
+                ? 'OpenCities 3D · Karte: OpenCities (opencities.dev) · Daten © OpenStreetMap-Mitwirkende · ODbL 1.0'
+                : activeView === 'model' && show?.buildings !== false && modelAsset(currentPlace)
+                  ? `3D-Modell: ${modelAsset(currentPlace).credit}`
+                  : show?.style === '3d'
+                    ? 'Karte © OpenFreeMap · Daten © OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'
+                    : 'Satellit © Esri, Maxar, Earthstar Geographics · 3D-Modell © OpenFreeMap/OpenStreetMap-Mitwirkende · Höhe © AWS/Mapzen'}
           </div>
 
           <div className={`show-controls ${uiVisible ? 'is-visible' : ''}`} role="group" aria-label="Show-Steuerung">
