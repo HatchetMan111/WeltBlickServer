@@ -605,6 +605,12 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   - **Tests:** pytest **24/24**, Mock-Harness **64/64**, Playwright **335/335** lokal
     (neue Layout-Regressionen für den Quellenhinweis auf 1280×800, 390×844, 667×375 und
     844×390 sowie Sichtbarkeitschecks der Editor-Schalter).
+  - **Live-Update auf CT 113 (`10.120.1.241:8797`):** per veröffentlichtem GitHub-One-Liner
+    `--update --id 113 --non-interactive` → **Exit 0**, Daten und `.env` erhalten, Build in
+    28,8 s. `/health` = `{"status":"ok","app":"weltblick","version":"1.6.1"}`, `/api/meta` =
+    10 Shows / 89 Orte / `google3d_configured:false`, `/api/settings` ohne Key,
+    `/sw.js` = `weltblick-shell-v1.6.1`, `/opencities/{LICENSE,DATA-LICENSE.md,NOTICE.md}` =
+    `200`. **UI-Check live per SSH-Tunnel** (`http://localhost:18113`) → **335/335 grün**.
 - **v1.6.0 (30.12.2026):** OpenCities 3D – vierter Kartenstil ohne API-Key.
   - **OpenCities 3D:** Neuer Stil `opencities3d` auf Basis des npm-Pakets `opencities` 0.2.1
     (MIT, © 2026 William Zhu and OpenCities contributors; Stadt-/Kartendaten ODbL 1.0). Die Szene
