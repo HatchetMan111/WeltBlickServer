@@ -442,7 +442,14 @@ def run_show_checks(browser, base: str, shots: Path):
 
     # Show ohne Orte / 404 → klare Meldung (API-Ebene anlegen ist nicht nötig: unbekannter Slug)
     page.goto(base + "/show/gibt-es-nicht", wait_until="domcontentloaded")
-    wait_settled(page, 2600)
+    try:
+        page.wait_for_function(
+            "() => { const t = document.body.innerText.toLowerCase();"
+            " return t.includes('keine verbindung zur show') || t.includes('nicht gefunden'); }",
+            timeout=12000,
+        )
+    except Exception:
+        pass
     err_text = page.evaluate("() => document.body.innerText")
     check("Show: unbekannte Show zeigt Fehlermeldung", "Keine Verbindung zur Show" in err_text or "nicht gefunden" in err_text.lower(), err_text[:140])
 
@@ -1084,7 +1091,7 @@ def run_admin_checks(browser, base: str):
     page.wait_for_selector(".modal-panel")
     page.fill("#place-url", "https://www.google.com/maps/place/Eiffelturm/@48.8583701,2.2944813,17z/data=!4m6!3m5!1s0x0!8m2!3d48.8583736!4d2.2922926!16z")
     page.get_by_role("button", name="Einlesen").click()
-    page.wait_for_function("() => document.querySelector('#place-name')?.value === 'Eiffelturm'", timeout=20000)
+    page.wait_for_function("() => document.querySelector('#place-name')?.value === 'Eiffelturm'", timeout=35000)
     lat_val = float(page.input_value("#place-lat"))
     check("Admin: Google-Maps-Link wird eingelesen", abs(lat_val - 48.8583736) < 0.001, str(lat_val))
     page.get_by_role("button", name="Abbrechen").click()

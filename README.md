@@ -465,7 +465,7 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Satellit/3D-Karte/Google 3D, Google-Key speichern/maskiert anzeigen/entfernen, 3D-Gebäude-Schalter,
   Intervall setzen, speichern, öffentliche Show, löschen), Übergangsdauer (Überblenden/Flug),
   Modellwechsel Eiffelturm → Big Ben (Attribution schaltet mit um) und Leertaste auf fokussierten
-  Schaltflächen. **Aktueller Stand: 327/327 Checks grün** (lokal; live nach Update).
+  Schaltflächen. **Aktueller Stand: 327/327 Checks grün** (lokal und live).
 - **Katalog-Koordinaten:** `python3 harness/verify_catalog.py` prüft alle Orte grob gegen
   OpenStreetMap (Nominatim, mit Rate-Limit).
 - **Build:** `cd app/frontend && npm ci && npm run build`.
@@ -581,6 +581,39 @@ python3 harness/ui_check.py --base http://127.0.0.1:8000 --shots /tmp/weltblick-
   Container 113 automatisch und meldet HTTP 200. **UI-Check live per SSH-Tunnel**
   (`http://localhost:18113`) → **274/274 grün** (inkl. PWA/Offline, Taj-Bühne, Eiffelturm-GLB,
   Modellwechsel Big Ben, Machu-Picchu-Terrain, Admin-Abläufe).
+
+- **v1.6.0 (30.12.2026):** OpenCities 3D – vierter Kartenstil ohne API-Key.
+  - **OpenCities 3D:** Neuer Stil `opencities3d` auf Basis des npm-Pakets `opencities` 0.2.1
+    (MIT, © 2026 William Zhu and OpenCities contributors; Stadt-/Kartendaten ODbL 1.0). Die Szene
+    wird über `loadCity(id, { at, radius })` in einem eigenen lazy geladenen Three.js-Chunk
+    (`OpenCitiesStage.jsx`) gerendert; 26 geprüfte Orte (9 Städte, 12 Wahrzeichen, 5 Naturorte)
+    sind in `opencitiesPlaces.js` mit Radius zugeordnet. Kein Google-Key, kein Key-Panel im Editor.
+  - **Lizenzen & Attribution:** Der vollständige `city.credit`-Hinweis (Map: OpenCities,
+    © OpenStreetMap-Mitwirkende, ortsspezifische `sources`, ODbL-URL) wird dauerhaft oben rechts
+    eingeblendet; die Karten-Attribution der Show nennt zusätzlich OpenCities 3D/ODbL. Der Editor
+    zeigt bei Auswahl des Stils einen Lizenzhinweis mit Links zu OpenCities, Attributionsleitfaden
+    und ODbL. MIT-Lizenz, ODbL-Volltext und `NOTICE.md` liegen unter `/opencities/` und werden
+    mit ausgeliefert. Avatare, Porträts und Musik von opencities.dev werden bewusst nicht genutzt.
+  - **Fallback:** Nicht zugeordnete Orte (z. B. Venedig), Netzwerk-/Ladefehler, WebGL-Fehler und
+    eine Überschreitung des 25-s-Timeouts blenden die Bühne aus und entfernen die OpenCities-
+    Attribution; die Show läuft mit Satellit/3D-Karte und vorhandenen 3D-Modellen weiter.
+    Fehlversuche werden nur pro Ort gemerkt; die Szenen werden nicht vom Service Worker gecacht.
+  - **Tests:** pytest **24/24** (inkl. `opencities3d` in Show-/Update-Validierung), Mock-Harness
+    **64/64**, Playwright **327/327** lokal (u. a. Editor-Stil + Lizenzhinweis ohne Key-Panel,
+    echter Petra-Datensatz mit sichtbarer Bühne, WebGL-Canvas und vollständigem Credit,
+    Venedig-Fallback, gemockter Netzwerkfehler- und 25-s-Timeout-Fallback, alles ohne JS-Fehler).
+  - **Live-Update auf CT 113 (`10.120.1.241:8797`):** per veröffentlichtem GitHub-One-Liner
+    `--update --id 113 --non-interactive` → **Exit 0**, Daten und `.env` erhalten, Build in 8,1 s
+    (inkl. neuem Chunk `OpenCitiesStage-*.js`, ~90 KB / 36 KB gzip). `/health` =
+    `{"status":"ok","app":"weltblick","version":"1.6.0"}`, `/api/meta` = 10 Shows / 89 Orte /
+    `google3d_configured: false`; `/api/settings` weiterhin ohne Key
+    (`{"google3d":{"configured":false,"key_hint":null}}`), `/sw.js` = `weltblick-shell-v1.6.0`,
+    `/opencities/LICENSE`, `/opencities/DATA-LICENSE.md` und `/opencities/NOTICE.md` = `200`.
+    **UI-Check live per SSH-Tunnel** (`http://localhost:18113`) → **327/327 grün** (inkl. echtem
+    OpenCities-Datensatz Petra mit Credit, Venedig- und Fehler-/Timeout-Fallback, Google-3D-Fallback
+    ohne Key, PWA/Offline, Modellen, Terrain, Admin und v1.5.0-Intervallen). **Reboot-Test:**
+    `pct reboot 113` → Service nach 8 s wieder `active`, `onboot: 1`, `/health` 1.6.0. Für echte
+    OpenCities-Szenen ist eine Internetverbindung zu `opencities.dev`/`maps.opencities.dev` nötig.
 
 - **v1.5.0 (29.12.2026):** „Etwas länger“ + optionale echte 3D-Ansicht.
   - **Längere Verweildauer:** Wechsel-Intervall jetzt **5–900 s** (vorher 600), Schnellwahl
